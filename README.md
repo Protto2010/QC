@@ -37,7 +37,7 @@ yet, adds one line to `~/.zshrc` (Mac) or `~/.bashrc` (Linux). Open a new
 terminal afterwards. Options: `./install.sh --no-path` to skip the PATH
 line, `./install.sh --uninstall` to remove it (your projects stay).
 
-Do this on each computer you want it on (your Mac and the Linux PC).
+Do this on each computer you want it on.
 
 ## Use
 
