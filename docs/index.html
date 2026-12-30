@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qc · quick commands</title>
+<meta name="description" content="qc is a tiny terminal menu for macOS and Linux. Pick a project, pick a numbered command, and it runs.">
+<style>
+  :root {
+    --paper: #f3efe6;
+    --ink: #1d1b18;
+    --muted: #6b655c;
+    --line: #d8d1c3;
+    --term: #16181b;
+    --term-ink: #e8e3d8;
+    --term-dim: #8a8478;
+    --accent: #d9622b;
+    --accent-ink: #fff7f0;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #1b1a18; --ink: #ece7dc; --muted: #a39c90; --line: #34312c; --term: #0f1012; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--sans); }
+  main { max-width: 860px; margin: 0 auto; padding: 56px 22px 80px; }
+  a { color: var(--accent); }
+  code, pre { font-family: var(--mono); font-size: 0.92em; }
+  :not(pre) > code { background: color-mix(in srgb, var(--line) 60%, transparent); padding: 1px 6px; border-radius: 4px; }
+
+  header { display: grid; grid-template-columns: 1fr; gap: 28px; }
+  .mark { font: 700 15px var(--mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .mark b { color: var(--accent); }
+  h1 { font: 700 clamp(40px, 8vw, 68px)/1.02 var(--sans); letter-spacing: -0.03em; margin: 6px 0 14px; }
+  h1 span { font-family: var(--mono); font-weight: 600; letter-spacing: -0.04em; }
+  .lede { font-size: 20px; color: var(--muted); max-width: 34em; margin: 0; }
+
+  .term { background: var(--term); color: var(--term-ink); border-radius: 12px; padding: 18px 20px 20px;
+          font: 14.5px/1.55 var(--mono); box-shadow: 0 1px 0 var(--line), 0 20px 50px -28px rgba(0,0,0,.55); overflow-x: auto; }
+  .term .dots { display: flex; gap: 7px; margin-bottom: 14px; }
+  .term .dots i { width: 11px; height: 11px; border-radius: 50%; background: #3a3d42; display: block; }
+  .term .t { color: var(--accent); font-weight: 700; }
+  .term .dim { color: var(--term-dim); }
+  .term .row { display: block; white-space: pre; padding: 0 6px; margin: 0 -6px; border-radius: 3px; }
+  .term .sel { background: var(--term-ink); color: var(--term); }
+  .term .out { color: #9fd18b; }
+
+  section { margin-top: 64px; }
+  h2 { font: 700 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+  h3 { font-size: 24px; letter-spacing: -0.01em; margin: 0 0 14px; line-height: 1.25; }
+  p { margin: 0 0 14px; }
+
+  .install { position: relative; }
+  .install pre { background: var(--term); color: var(--term-ink); border-radius: 10px; padding: 16px 18px; margin: 0; overflow-x: auto; line-height: 1.7; }
+  .install pre .p { color: var(--term-dim); user-select: none; }
+  .copy { position: absolute; top: 10px; right: 10px; font: 600 12px var(--sans); border: 0; border-radius: 6px;
+          padding: 6px 10px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); counter-reset: s; }
+  .steps li { border-top: 2px solid var(--ink); padding-top: 12px; counter-increment: s; }
+  .steps li::before { content: counter(s); font: 700 30px var(--mono); color: var(--accent); display: block; line-height: 1; margin-bottom: 8px; }
+
+  .split { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .split { grid-template-columns: 1fr 1fr; align-items: start; } }
+  pre.file { background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0; overflow-x: auto; line-height: 1.6; }
+  pre.file .c { color: var(--muted); }
+  pre.file .h { color: var(--accent); font-weight: 700; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  td { border-top: 1px solid var(--line); padding: 9px 10px 9px 0; vertical-align: top; }
+  td:first-child { white-space: nowrap; width: 1%; padding-right: 22px; }
+
+  footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="mark"><b>&gt;_</b> qc</div>
+      <h1><span>qc</span> quick commands</h1>
+      <p class="lede">A tiny terminal menu for macOS and Linux. Pick a project, pick a numbered command, and it runs. No more retyping the same restart line, and no more asking an AI to type it for you.</p>
+    </div>
+    <div class="term" role="img" aria-label="A terminal showing the qc command menu for a server project, with Restart server highlighted">
+      <div class="dots"><i></i><i></i><i></i></div>
+<span class="row"><span class="t">qc</span> Skybound server</span><span class="row dim">~/servers/skybound</span><span class="row"> </span><span class="row sel">  1  Restart server             </span><span class="row">  2  Server status</span><span class="row">  3  Follow the log</span><span class="row">  4  Back up the world</span><span class="row">  5  Stop server</span><span class="row"> </span><span class="row dim">$ sudo systemctl restart skybound</span><span class="row"> </span><span class="row dim">type a number or click · ↑↓ Enter · b back · q quit</span>
+    </div>
+  </header>
+
+  <section id="install">
+    <h2>Install</h2>
+    <h3>One script, on each computer you want it on</h3>
+    <div class="install">
+      <button class="copy" type="button" data-copy="git clone https://github.com/Protto2010/QC.git qc&#10;cd qc&#10;./install.sh">Copy</button>
+<pre><span class="p">$ </span>git clone https://github.com/Protto2010/QC.git qc
+<span class="p">$ </span>cd qc
+<span class="p">$ </span>./install.sh</pre>
+    </div>
+    <p style="margin-top:14px">It copies <code>qc</code> to <code>~/.local/bin</code> and, if needed, adds that folder to your PATH in <code>~/.zshrc</code> or <code>~/.bashrc</code>. Open a new terminal and type <code>qc</code>. It runs on the bash that's already there, including the old bash 3.2 on macOS, with nothing else to install.</p>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><strong>Type <code>qc</code>.</strong> You see your projects, numbered.</li>
+      <li><strong>Press a number or click.</strong> You see that project's commands.</li>
+      <li><strong>Press <code>1</code>.</strong> The first command runs right away, in the project's folder.</li>
+    </ol>
+    <p style="margin-top:18px">Skip the menus with <code>qc skybound 1</code>, or name the command: <code>qc skybound restart</code>.</p>
+  </section>
+
+  <section id="files">
+    <h2>Your commands</h2>
+    <div class="split">
+      <div>
+        <h3>Plain text files you can read and edit</h3>
+        <p>Each project is one file in <code>~/.config/qc/projects/</code>. A few settings come first, then a <code>[Label]</code> line for each command, with the command under it. A command can be several lines long.</p>
+        <p>If a label starts with <code>!</code>, qc asks "Run it?" before running it. That's useful for anything that stops or deletes things.</p>
+        <p>A <code>.qc</code> file inside any folder shows up as an extra project when you run <code>qc</code> there.</p>
+      </div>
+<pre class="file"><span class="c"># ~/.config/qc/projects/skybound.qc</span>
+title = Skybound server
+dir = ~/servers/skybound
+
+<span class="h">[Restart server]</span>
+sudo systemctl restart skybound
+
+<span class="h">[Back up the world]</span>
+tar -czf "backups/world-$(date +%F).tar.gz" world
+
+<span class="h">[!Stop server]</span>
+sudo systemctl stop skybound</pre>
+    </div>
+  </section>
+
+  <section id="ai">
+    <h2>Made for AI helpers too</h2>
+    <h3>Let your AI save a command once, then reuse it</h3>
+    <p><code>qc guide</code> prints a short guide written for AI assistants. They can see what's saved, add new commands and run them by number, all without the menu:</p>
+<pre class="file">qc list                                  <span class="c"># everything, numbered</span>
+qc add skybound "Tail logs" "journalctl -u skybound -f"
+qc add --ask skybound "Wipe test world" "rm -rf world-test"
+qc skybound 3                            <span class="c"># run it</span></pre>
+    <p style="margin-top:14px">Run without a terminal, plain <code>qc</code> prints the list instead of waiting for keys, so an AI never gets stuck in the menu.</p>
+  </section>
+
+  <section id="keys">
+    <h2>Keys</h2>
+    <table>
+      <tr><td><code>1</code>–<code>9</code></td><td>Run that item at once. With 10 or more items, type both digits or press Enter.</td></tr>
+      <tr><td>click</td><td>Same as typing the number, in terminals that report clicks (iTerm2, macOS Terminal, most Linux terminals, also over SSH).</td></tr>
+      <tr><td><code>↑</code> <code>↓</code> Enter</td><td>Move the highlight and pick.</td></tr>
+      <tr><td><code>b</code> or <code>0</code></td><td>Back to the project list.</td></tr>
+      <tr><td><code>a</code> / <code>e</code></td><td>Add a command / open the project file in your editor.</td></tr>
+      <tr><td><code>q</code></td><td>Quit.</td></tr>
+    </table>
+  </section>
+
+  <footer>
+    <span>qc · a small open tool for macOS and Linux</span>
+    <a href="https://github.com/Protto2010/QC">Source on GitHub</a>
+  </footer>
+</main>
+<script>
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var text = b.getAttribute('data-copy');
+      var done = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {});
+      } else {
+        var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t);
+        t.select(); try { document.execCommand('copy'); done(); } catch (e) {} t.remove();
+      }
+    });
+  });
+</script>
+</body>
+</html>
