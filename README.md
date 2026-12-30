@@ -24,10 +24,13 @@ bash 3.2 included). Nothing else to install.
 ## Install
 
 ```
-unzip qc.zip
+git clone https://github.com/Protto2010/QC.git qc
 cd qc
 ./install.sh
 ```
+
+(Or download the ZIP from GitHub's green Code button, unzip it, and run
+`./install.sh` inside. To update later: `git pull && ./install.sh`.)
 
 This copies `qc` to `~/.local/bin`, and if that folder isn't on your PATH
 yet, adds one line to `~/.zshrc` (Mac) or `~/.bashrc` (Linux). Open a new
