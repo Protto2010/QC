@@ -934,18 +934,17 @@ _menu_click() {
 _draw_menu() {
   local sel="$1" buf="$2" msg="$3" filter="$4" fmode="$5"
   local out row=1 w line pv desc k nl="$NL" head foot avail total r selrow=0 idx prev="" cnt start end mark
-  local spacing="${QC_SPACING:-0}" showpv=1
+  local showpv=1
   term_size
   w=$((TERM_COLS - 9)); [ "$w" -lt 10 ] && w=10
   SCREEN_ITEM=()
-  # ---- display rows: section headers + items (+ blank rows in spacing mode)
+  # ---- display rows: section headers + items
   ROWK=(); ROWV=()
   for idx in "${VIS[@]}"; do
     if [ -n "${MENU_SECT[$idx]}" ] && [ "${MENU_SECT[$idx]}" != "$prev" ]; then ROWK+=(s); ROWV+=("${MENU_SECT[$idx]}"); fi
     prev="${MENU_SECT[$idx]}"
     [ "$idx" = "$sel" ] && selrow=${#ROWK[@]}
     ROWK+=(i); ROWV+=("$idx")
-    if [ "$spacing" = 1 ]; then ROWK+=(g); ROWV+=("$idx"); fi
   done
   total=${#ROWK[@]}
   pv="${MENU_PREVIEW[$sel]}"; desc="${MENU_DESC[$sel]}"
@@ -993,7 +992,6 @@ _draw_menu() {
       s)
         clip "${ROWV[$r]}" $((TERM_COLS - 10))
         out="$out  ${C_CYN}── $CLIPPED${C_R}$nl" ;;
-      g) out="$out$nl"; SCREEN_ITEM[$row]="${ROWV[$r]}" ;;
       i)
         idx="${ROWV[$r]}"
         mark="${MENU_MARK[$idx]}"; [ -z "$mark" ] && mark=" "
@@ -2075,8 +2073,7 @@ ${C_B}qc${C_R} - quick commands (version $QC_VERSION)
 
   Projects live in: $QC_PROJECTS
   A .qc file in the current folder shows up as project "." once you trust it.
-  Settings: QC_HOME, QC_NO_MOUSE=1, QC_STAY=1, QC_SPACING=1 (roomier menu for
-  touch screens), QC_SHELL, QC_NOTIFY_AFTER (seconds, default 20), NO_COLOR=1.
+  Settings: QC_HOME, QC_NO_MOUSE=1, QC_STAY=1, QC_SHELL, QC_NOTIFY_AFTER (seconds, default 20), NO_COLOR=1.
 EOF
 }
 

@@ -169,16 +169,13 @@ Terminal, VS Code's terminal and most others, also over SSH. Inside tmux, add
 `set -g mouse on` to `~/.tmux.conf`. While the menu is open, hold Shift (Linux)
 or Option (macOS) to select text. `QC_NO_MOUSE=1` turns clicking off.
 
-On a phone (Termius, Blink and other SSH apps), `QC_SPACING=1` adds space
-between the lines so they're easier to tap. Typing the number always works.
-
 Turkish letters and emoji in labels line up as long as the terminal uses
 UTF-8 (`qc doctor` tells you).
 
 ## Settings
 
 `QC_HOME` (default `~/.config/qc`), `QC_NO_MOUSE=1`, `QC_STAY=1`,
-`QC_SPACING=1`, `QC_SHELL` (shell that runs commands, default `bash`),
+`QC_SHELL` (shell that runs commands, default `bash`),
 `QC_NOTIFY_AFTER` (seconds, default 20), `QC_NO_NOTIFY=1`, `NO_COLOR=1`.
 
 ## Tests

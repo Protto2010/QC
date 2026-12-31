@@ -199,10 +199,6 @@ row = rowtext.count("\n") + 1
 out, st = session(["2", "\x1b[F", f"\x1b[<0;10;{row}M", f"\x1b[<0;10;{row}m"], rows=15)
 check("clicking works on a scrolled list", ran(out) == ["RAN-gamma-30"], out)
 
-# 20. spacing mode for phone SSH apps still runs by number
-out, st = session(["2", "3\r"], env_extra={"QC_SPACING": "1"})
-check("QC_SPACING=1 menu still runs by number", ran(out) == ["RAN-gamma-3"], out)
-
 # 21. Turkish letters and emoji keep the highlight lined up
 with open(HOME + "/projects/gamma.qc", "a") as f:
     f.write("[Sunucuyu yeniden başlat 🚀]\necho RAN-turkish\n")
