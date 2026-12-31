@@ -46,6 +46,12 @@
   .term .row { display: block; white-space: pre; padding: 0 6px; margin: 0 -6px; border-radius: 3px; }
   .term .sel { background: var(--term-ink); color: var(--term); }
   .term .out { color: #9fd18b; }
+  .term .sect, .term .note { color: #7fb7c9; }
+  .feat { display: grid; gap: 18px 26px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .feat h4 { margin: 0 0 6px; font-size: 16px; }
+  .feat ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15.5px; }
+  .feat li { margin: 2px 0; }
+  .feat li b { color: var(--ink); font-weight: 600; }
 
   section { margin-top: 64px; }
   h2 { font: 700 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
@@ -82,24 +88,28 @@
     <div>
       <div class="mark"><b>&gt;_</b> qc</div>
       <h1><span>qc</span> quick commands</h1>
-      <p class="lede">A tiny terminal menu for macOS and Linux. Pick a project, pick a numbered command, and it runs. No more retyping the same restart line, and no more asking an AI to type it for you.</p>
+      <p class="lede">A small terminal menu for macOS and Linux. Pick a project, pick a numbered command, and it runs. No more retyping the same restart line, and no more asking an AI to type it for you.</p>
     </div>
     <div class="term" role="img" aria-label="A terminal showing the qc command menu for a server project, with Restart server highlighted">
       <div class="dots"><i></i><i></i><i></i></div>
-<span class="row"><span class="t">qc</span> Skybound server</span><span class="row dim">~/servers/skybound</span><span class="row"> </span><span class="row sel">  1  Restart server             </span><span class="row">  2  Server status</span><span class="row">  3  Follow the log</span><span class="row">  4  Back up the world</span><span class="row">  5  Stop server</span><span class="row"> </span><span class="row dim">$ sudo systemctl restart skybound</span><span class="row"> </span><span class="row dim">type a number or click · ↑↓ Enter · b back · q quit</span>
+<span class="row"><span class="t">qc</span> Skybound server</span><span class="row dim">on demir@homepc, in ~/servers/skybound</span><span class="row"> </span><span class="row sect"> ── Server</span><span class="row sel">  1 ★ Start server             </span><span class="row">  2   Open the console</span><span class="row">  3   Stop server</span><span class="row sect"> ── Backups</span><span class="row">  4   Back up the world</span><span class="row"> </span><span class="row dim">$ ./run.sh nogui</span><span class="row note">Starts it in tmux. Watch it with "Open the console".</span><span class="row"> </span><span class="row dim">type a number or click · ↑↓ Enter · / search · * favorite</span>
     </div>
   </header>
 
   <section id="install">
     <h2>Install</h2>
-    <h3>One script, on each computer you want it on</h3>
+    <h3>One command, on each computer you want it on</h3>
     <div class="install">
-      <button class="copy" type="button" data-copy="git clone https://github.com/Protto2010/QC.git qc&#10;cd qc&#10;./install.sh">Copy</button>
-<pre><span class="p">$ </span>git clone https://github.com/Protto2010/QC.git qc
-<span class="p">$ </span>cd qc
-<span class="p">$ </span>./install.sh</pre>
+      <button class="copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/Protto2010/QC/main/get.sh | bash">Copy</button>
+<pre><span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/Protto2010/QC/main/get.sh | bash</pre>
     </div>
-    <p style="margin-top:14px">It copies <code>qc</code> to <code>~/.local/bin</code> and, if needed, adds that folder to your PATH in <code>~/.zshrc</code> or <code>~/.bashrc</code>. Open a new terminal and type <code>qc</code>. It runs on the bash that's already there, including the old bash 3.2 on macOS, with nothing else to install.</p>
+    <p style="margin-top:14px">Or with Homebrew:</p>
+    <div class="install">
+      <button class="copy" type="button" data-copy="brew tap protto2010/qc https://github.com/Protto2010/QC&#10;brew install qc">Copy</button>
+<pre><span class="p">$ </span>brew tap protto2010/qc https://github.com/Protto2010/QC
+<span class="p">$ </span>brew install qc</pre>
+    </div>
+    <p style="margin-top:14px">It copies <code>qc</code> to <code>~/.local/bin</code>, puts that folder on your PATH and turns on Tab completion in zsh, bash or fish. Open a new terminal and type <code>qc</code>. It runs on the bash that's already there, including the old bash 3.2 on macOS, and on Windows through WSL. Update later with <code>qc update</code>.</p>
   </section>
 
   <section id="how">
@@ -119,20 +129,26 @@
         <h3>Plain text files you can read and edit</h3>
         <p>Each project is one file in <code>~/.config/qc/projects/</code>. A few settings come first, then a <code>[Label]</code> line for each command, with the command under it. A command can be several lines long.</p>
         <p>If a label starts with <code>!</code>, qc asks "Run it?" before running it. That's useful for anything that stops or deletes things.</p>
-        <p>A <code>.qc</code> file inside any folder shows up as an extra project when you run <code>qc</code> there.</p>
+        <p><code>{{message}}</code> is a value qc asks for each time. <code>@background</code> keeps a server running in tmux, and <code>@rcon</code> sends lines to the Minecraft console.</p>
+        <p>A <code>.qc</code> file inside any folder shows up as an extra project when you run <code>qc</code> there. qc shows it to you and asks first, because a downloaded folder could hold someone else's commands.</p>
       </div>
 <pre class="file"><span class="c"># ~/.config/qc/projects/skybound.qc</span>
 title = Skybound server
 dir = ~/servers/skybound
+host = demir@homepc        <span class="c"># run over SSH</span>
+status = nc -z 127.0.0.1 25565
 
-<span class="h">[Restart server]</span>
-sudo systemctl restart skybound
+<span class="h">[Start server]</span>
+@background
+./run.sh nogui
 
-<span class="h">[Back up the world]</span>
-tar -czf "backups/world-$(date +%F).tar.gz" world
+<span class="h">[Say something]</span>
+@rcon
+say {{message}}
 
 <span class="h">[!Stop server]</span>
-sudo systemctl stop skybound</pre>
+@rcon
+stop</pre>
     </div>
   </section>
 
@@ -140,11 +156,38 @@ sudo systemctl stop skybound</pre>
     <h2>Made for AI helpers too</h2>
     <h3>Let your AI save a command once, then reuse it</h3>
     <p><code>qc guide</code> prints a short guide written for AI assistants. They can see what's saved, add new commands and run them by number, all without the menu:</p>
-<pre class="file">qc list                                  <span class="c"># everything, numbered</span>
-qc add skybound "Tail logs" "journalctl -u skybound -f"
-qc add --ask skybound "Wipe test world" "rm -rf world-test"
+<pre class="file">qc list --json                           <span class="c"># everything, for programs</span>
+qc add skybound "Tail logs" "journalctl -u skybound -f" --by Claude
+qc import ~/code/my-app                  <span class="c"># npm, make, compose...</span>
+qc -n skybound 3                         <span class="c"># dry run</span>
 qc skybound 3                            <span class="c"># run it</span></pre>
-    <p style="margin-top:14px">Run without a terminal, plain <code>qc</code> prints the list instead of waiting for keys, so an AI never gets stuck in the menu.</p>
+    <p style="margin-top:14px">Apps that support MCP can use qc as tools with <code>qc mcp</code>. Commands marked with <code>!</code> still need your yes, and <code>qc log</code> shows which AI added what.</p>
+  </section>
+
+  <section id="features">
+    <h2>Everything it does</h2>
+    <div class="feat">
+      <div><h4>Running</h4><ul>
+        <li><b>Other computers</b> over SSH</li><li><b>Values</b> asked for each run</li>
+        <li><b>Background</b> runs in tmux</li><li><b>Settings</b> and .env files per project</li>
+        <li><b>qc again</b> and history</li><li><b>Dry runs</b> with -n</li></ul></div>
+      <div><h4>Menu</h4><ul>
+        <li><b>Search</b> with /</li><li><b>Long lists</b> that scroll</li>
+        <li><b>Favorites</b> and recent</li><li><b>Sections</b> and notes</li>
+        <li><b>Tab completion</b> in zsh, bash, fish</li></ul></div>
+      <div><h4>Works everywhere</h4><ul>
+        <li><b>Tested</b> on macOS and Linux</li><li><b>tmux, screen</b> and VS Code</li>
+        <li><b>Phone SSH apps</b> with QC_SPACING=1</li><li><b>Turkish letters</b> and emoji</li>
+        <li><b>Homebrew</b> and qc update</li></ul></div>
+      <div><h4>AI and safety</h4><ul>
+        <li><b>JSON</b> output</li><li><b>MCP server</b></li>
+        <li><b>Trust check</b> for .qc files</li><li><b>Change log</b> of who added what</li>
+        <li><b>Import</b> from npm, make, compose</li><li><b>qc check</b> and safe file locks</li></ul></div>
+      <div><h4>Servers</h4><ul>
+        <li><b>Status lights</b></li><li><b>Minecraft RCON</b></li>
+        <li><b>Templates</b> for Minecraft, Docker, Proxmox</li><li><b>Done alerts</b></li>
+        <li><b>Schedules</b> with cron</li><li><b>Sync</b> projects with git</li></ul></div>
+    </div>
   </section>
 
   <section id="keys">
@@ -152,7 +195,9 @@ qc skybound 3                            <span class="c"># run it</span></pre>
     <table>
       <tr><td><code>1</code>–<code>9</code></td><td>Run that item at once. With 10 or more items, type both digits or press Enter.</td></tr>
       <tr><td>click</td><td>Same as typing the number, in terminals that report clicks (iTerm2, macOS Terminal, most Linux terminals, also over SSH).</td></tr>
-      <tr><td><code>↑</code> <code>↓</code> Enter</td><td>Move the highlight and pick.</td></tr>
+      <tr><td><code>↑</code> <code>↓</code> Enter</td><td>Move the highlight and pick. PgUp and PgDn jump in long lists.</td></tr>
+      <tr><td><code>/</code></td><td>Search. Type part of a name, then Enter runs the first match.</td></tr>
+      <tr><td><code>*</code> / <code>r</code></td><td>Mark a favorite / show favorites and recent commands.</td></tr>
       <tr><td><code>b</code> or <code>0</code></td><td>Back to the project list.</td></tr>
       <tr><td><code>a</code> / <code>e</code></td><td>Add a command / open the project file in your editor.</td></tr>
       <tr><td><code>q</code></td><td>Quit.</td></tr>

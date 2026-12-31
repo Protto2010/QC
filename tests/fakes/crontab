@@ -1,0 +1,8 @@
+#!/bin/sh
+# Fake crontab for tests: keeps the table in $QC_FAKE_CRONTAB
+f="${QC_FAKE_CRONTAB:?}"
+case "$1" in
+  -l) [ -f "$f" ] && cat "$f" || { echo "no crontab for you" >&2; exit 1; } ;;
+  -) cat > "$f" ;;
+  *) echo "fake crontab: unsupported $*" >&2; exit 2 ;;
+esac

@@ -5,23 +5,41 @@ instead of typing (or asking an AI to type) the same commands again.
 
 ```
  qc Skybound server
- ~/servers/skybound
+ on demir@homepc, in ~/servers/skybound
 
- ▌ 1  Restart server       ▐
-   2  Server status
-   3  Follow the log
-   4  Back up the world
-   5  Stop server
+  ── Server
+ ▌ 1 ★ Start server        ▐
+   2   Open the console
+   3   Stop server
+  ── Backups
+   4   Back up the world
 
- $ sudo systemctl restart skybound
+ $ ./run.sh nogui
+ Starts it in tmux. Watch it with "Open the console".
 
- type a number or click · ↑↓ Enter · b back · a add · e edit · q quit
+ type a number or click · ↑↓ Enter · / search · b back · a add · * favorite
 ```
 
-Works on macOS and Linux with the bash that's already there (macOS's old
-bash 3.2 included). Nothing else to install.
+Works on macOS and Linux (and WSL on Windows) with the bash that's already
+there, macOS's old bash 3.2 included. Nothing else is needed. ssh, tmux and
+python3 are used for some extras when they're installed.
 
 ## Install
+
+One command:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Protto2010/QC/main/get.sh | bash
+```
+
+Or with Homebrew:
+
+```
+brew tap protto2010/qc https://github.com/Protto2010/QC
+brew install qc
+```
+
+Or by hand:
 
 ```
 git clone https://github.com/Protto2010/QC.git qc
@@ -29,82 +47,142 @@ cd qc
 ./install.sh
 ```
 
-(Or download the ZIP from GitHub's green Code button, unzip it, and run
-`./install.sh` inside. To update later: `git pull && ./install.sh`.)
-
-This copies `qc` to `~/.local/bin`, and if that folder isn't on your PATH
-yet, adds one line to `~/.zshrc` (Mac) or `~/.bashrc` (Linux). Open a new
-terminal afterwards. Options: `./install.sh --no-path` to skip the PATH
-line, `./install.sh --uninstall` to remove it (your projects stay).
-
-Do this on each computer you want it on.
+The installer copies `qc` to `~/.local/bin`, and adds a line or two to
+`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` or fish's `config.fish` so the
+folder is on your PATH and Tab completes project names. Open a new terminal
+afterwards. `./install.sh --no-path` skips the startup files,
+`./install.sh --uninstall` removes qc (your projects stay). Update later
+with `qc update` (or `brew upgrade qc`).
 
 ## Use
 
 | You type | What happens |
 |---|---|
 | `qc` | Project menu, then command menu |
-| `1` (in a menu) | Runs item 1 at once. With 10+ items, `1` waits a moment for a second digit, then Enter |
-| click an item | Same as typing its number (where your terminal sends clicks) |
-| ↑ ↓ and Enter | Move and pick |
+| `1` (in a menu) | Runs item 1 at once. With 10+ items, `1` waits for a second digit or Enter |
+| click an item | Same as typing its number |
+| ↑ ↓, PgUp PgDn, Enter | Move and pick (long lists scroll) |
+| `/` | Search: type part of a name, Enter runs the first match |
+| `*` | Mark the highlighted command as a favorite |
+| `r` (project menu) | Favorites and recently run commands |
+| `s` (project menu) | Check the status lights again |
 | `b` / `0` / ← | Back |
-| `q` | Quit |
-| `a` / `e` | Add a command / edit the project file |
-| `qc skybound` | Straight to that project's commands |
+| `a` / `e` / `q` | Add a command / edit the project file / quit |
 | `qc skybound 1` | Runs command 1 with no menu |
 | `qc skybound restart` | Runs the command whose label starts with "restart" |
-| `qc list` | Everything, numbered |
+| `qc -n skybound 1` | Dry run: shows exactly what would run, runs nothing |
+| `qc again` | Runs the last command again |
+| `qc history` / `qc recent` | What ran lately / favorites and recent |
+| `qc list` | Everything, numbered (`--json` for programs) |
 
 After a command finishes, qc exits. Put `stay = yes` in a project file (or
 set `QC_STAY=1`) to come back to the menu instead.
 
-## Adding projects and commands
+## Projects
 
 ```
 qc new skybound "Skybound server" ~/servers/skybound
 qc add skybound "Restart server" "sudo systemctl restart skybound"
+qc new mc "Minecraft" ~/servers/mc --template minecraft-java
+qc import ~/code/my-app        # commands from package.json, Makefile, compose...
 ```
 
-Or edit the files directly: each project is one text file in
-`~/.config/qc/projects/`. `examples/minecraft-server.qc` is a template.
+Each project is one text file in `~/.config/qc/projects/`:
 
 ```
 title = Skybound server
 dir = ~/servers/skybound
+host = demir@homepc             # run these on another computer over SSH
+status = nc -z 127.0.0.1 25565  # green dot when this succeeds
+env JAVA_OPTS = -Xmx6G
 
-[Restart server]
-sudo systemctl restart skybound
+[== Server ==]
+
+[Start server]
+@desc Starts it in tmux. Watch it with "Open the console".
+@background
+./run.sh nogui
+
+[Say something]
+@rcon
+say {{message}}
 
 [!Stop server]
-sudo systemctl stop skybound
+@rcon
+stop
 ```
 
-A label starting with `!` asks "Run it? [y/N]" first. From the command
-line, use `qc add --ask skybound "Stop server" "..."` for that.
+- `[Label]` starts a command, and the lines under it are the command.
+- `!` in front of a label means qc asks "Run it?" first.
+- `[== Name ==]` is a section heading.
+- `{{name}}` or `{{name:default}}` is a value qc asks for each time (or
+  pass it: `qc skybound 2 message=hello`).
+- `@background` runs it in a tmux session (else screen, else nohup with a log).
+- `@rcon` sends each line to the Minecraft server console over RCON. It reads
+  `rcon.port` and `rcon.password` from `server.properties`. `qc rcon skybound list`
+  sends one command.
+- `@notify` plays a sound and shows a notice when it's done. Anything that
+  takes longer than 20 seconds gets one anyway.
+- `qc templates` lists ready-made projects: minecraft-java, minecraft-systemd,
+  docker-compose, systemd, proxmox and node.
 
-You can also put a `.qc` file in any folder; when you run `qc` there, it
-shows up as an extra project called `.`.
+You can also put a `.qc` file in any folder. When you run `qc` there it shows
+up as project `.`. Because a downloaded folder could contain someone else's
+commands, qc shows you the file and asks before it runs one it hasn't seen
+(or one that changed). `qc trust` accepts it.
+
+## More
+
+- **Schedules:** `qc schedule skybound 4 "0 4 * * *"` runs command 4 every day
+  at 04:00 (cron). `qc schedule list`, `qc unschedule 1`.
+- **Same projects on every computer:** make an empty private GitHub repository,
+  then `qc sync init git@github.com:you/qc-projects.git` on each computer, and
+  `qc sync` whenever you want to swap changes.
+- **Checks:** `qc check` finds mistakes in project files. `qc doctor` shows what
+  qc can use on this computer (tmux, ssh, mouse inside tmux and so on).
+- **Who changed what:** `qc log` lists every add and remove with who did it.
 
 ## Letting other AIs add commands
 
-`qc guide` prints a short guide written for AI assistants (also saved as
-`~/.config/qc/AI_GUIDE.md`). Paste something like this into an AI's
-instructions (for example a `CLAUDE.md`):
+`qc guide` prints a short guide written for AI assistants. Paste something
+like this into an AI's instructions (for example a `CLAUDE.md`):
 
 > This machine has `qc` (quick commands). Run `qc guide` once to learn it.
-> Use `qc list` to see saved commands and run them with `qc <project> <n>`.
-> When we use a command more than once, save it with
-> `qc add <project> "Label" "command"` and tell me its number.
+> Use `qc list --json` to see saved commands and run them with
+> `qc <project> <n>`. When we use a command more than once, save it with
+> `qc add <project> "Label" "command" --by <your name>` and tell me its number.
 
-## Mouse clicks
+AI apps that support MCP can use qc directly as tools. Add this server to
+the app's MCP settings (Claude Desktop, Claude Code and others):
 
-qc turns on mouse reporting, which iTerm2, macOS Terminal, GNOME Terminal,
-Konsole, Windows Terminal and most others support, also over SSH. While
-the menu is open, normal text selection needs Shift (Linux) or Option
-(macOS) held. Don't want it? `export QC_NO_MOUSE=1`. If the menu is taller
-than the window, clicks are ignored and typing still works.
+```json
+{ "mcpServers": { "qc": { "command": "qc", "args": ["mcp"] } } }
+```
+
+It can list, run (with dry runs), add and import commands. Commands marked
+with `!` still need the user's yes.
+
+## Terminals
+
+Clicks work in iTerm2, macOS Terminal, GNOME Terminal, Konsole, Windows
+Terminal, VS Code's terminal and most others, also over SSH. Inside tmux, add
+`set -g mouse on` to `~/.tmux.conf`. While the menu is open, hold Shift (Linux)
+or Option (macOS) to select text. `QC_NO_MOUSE=1` turns clicking off.
+
+On a phone (Termius, Blink and other SSH apps), `QC_SPACING=1` adds space
+between the lines so they're easier to tap. Typing the number always works.
+
+Turkish letters and emoji in labels line up as long as the terminal uses
+UTF-8 (`qc doctor` tells you).
 
 ## Settings
 
 `QC_HOME` (default `~/.config/qc`), `QC_NO_MOUSE=1`, `QC_STAY=1`,
-`QC_SHELL` (shell that runs commands, default `bash`), `NO_COLOR=1`.
+`QC_SPACING=1`, `QC_SHELL` (shell that runs commands, default `bash`),
+`QC_NOTIFY_AFTER` (seconds, default 20), `QC_NO_NOTIFY=1`, `NO_COLOR=1`.
+
+## Tests
+
+`tests/cli_test.sh` and `tests/tui_test.py` run on every change, on Linux and
+on macOS with its bash 3.2. They only use harmless test commands in
+temporary folders.

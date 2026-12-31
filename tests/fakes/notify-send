@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "$*" >> "${QC_FAKE_NOTIFY_LOG:-/dev/null}"

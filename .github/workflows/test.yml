@@ -1,0 +1,35 @@
+# Runs qc's tests on Linux and on macOS (with the old bash 3.2 that Macs have).
+# The tests only run harmless test commands in temporary folders: ssh,
+# crontab and notifications are faked, and nothing real is started or changed.
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show versions
+        run: /bin/bash --version | head -n 1; uname -a
+      - name: Command-line tests (system /bin/bash)
+        run: QC_TEST_BASH=/bin/bash /bin/bash tests/cli_test.sh ./qc
+      - name: Menu tests (system /bin/bash)
+        run: python3 tests/tui_test.py ./qc /bin/bash
+      - name: Install from this checkout
+        run: |
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+          SHELL=/bin/zsh ./install.sh
+          "$HOME/.local/bin/qc" --version
+          "$HOME/.local/bin/qc" list
+      - name: Completion scripts parse
+        run: |
+          ./qc completion bash > c.bash && bash -n c.bash
+          if command -v zsh >/dev/null; then ./qc completion zsh > c.zsh && zsh -n c.zsh; fi

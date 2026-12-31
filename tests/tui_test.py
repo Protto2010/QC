@@ -9,7 +9,7 @@ HOME = "/tmp/qc-tui"
 def setup():
     shutil.rmtree(HOME, ignore_errors=True)
     os.makedirs(HOME + "/work")
-    env = dict(os.environ, QC_HOME=HOME)
+    env = dict(os.environ, QC_HOME=HOME, QC_STATE=HOME + "/state")
     def q(*a, inp=None):
         subprocess.run([SHELL, QC, *a], env=env, input=inp, text=True, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -24,7 +24,7 @@ def setup():
 def session(keys, args=(), rows=40, cols=100, env_extra=None):
     pid, fd = pty.fork()
     if pid == 0:
-        env = dict(os.environ, QC_HOME=HOME, TERM="xterm-256color")
+        env = dict(os.environ, QC_HOME=HOME, QC_STATE=HOME + "/state", TERM="xterm-256color", QC_NO_NOTIFY="1")
         env.update(env_extra or {})
         os.execvpe(SHELL, [SHELL, QC, *args], env)
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
@@ -142,8 +142,10 @@ with open(HOME + "/repo/.qc", "w") as f:
 pid, fd = None, None
 cwd = os.getcwd(); os.chdir(HOME + "/repo")
 out, st = session(["2", "1"])
+check("a new .qc file is not run until you trust it", ran(out) == [] and "Trust them and continue" in out, out)
+out, st = session(["2", "y\r", 0.5, "1"])
 os.chdir(cwd)
-check("a .qc in the current folder is listed and runs in that folder",
+check("after you say yes, the .qc runs in its own folder",
       ran(out) == [f"RAN-local in {HOME}/repo"], out)
 
 # 13. e opens the editor, then the menu comes back
@@ -154,6 +156,58 @@ check("e opens the editor and the menu comes back", ran(out) == [f"RAN-alpha-1 i
 out, st = session(["1", 0.3, "\r", 0.3, "2", 0.3, "q\r"], env_extra={"QC_STAY": "1"})
 check("QC_STAY=1 goes back to the menu after a command",
       ran(out) == [f"RAN-alpha-1 in {HOME}/work", f"RAN-alpha-2 in {HOME}/work"], out)
+
+# ---- version 1.1 menu features
+env = dict(os.environ, QC_HOME=HOME, QC_STATE=HOME + "/state")
+def q(*a):
+    return subprocess.run([SHELL, QC, *a], env=env, text=True, capture_output=True).stdout
+
+# 15. / searches, Enter runs the first match
+out, st = session(["/", "cmd 2", "\r"])
+check("/ searches and Enter runs the match", ran(out) == [f"RAN-alpha-2 in {HOME}/work"], out)
+
+# 16. mouse wheel moves the highlight
+out, st = session(["\x1b[<65;10;5M", "\r"])
+check("the mouse wheel moves down a line", ran(out) == [f"RAN-alpha-2 in {HOME}/work"], out)
+
+# 17. * marks a favorite, which then shows in qc recent
+out, st = session(["\x1b[B", "*", "q"])
+check("* marks a favorite", "★ alpha › Alpha cmd 2" in q("recent"), out)
+
+# 18. long lists scroll, with sections and numbers that still work
+with open(HOME + "/projects/gamma.qc", "w") as f:
+    f.write("title = Gamma\n\n[== First half ==]\n")
+    for i in range(1, 31):
+        if i == 16:
+            f.write("[== Second half ==]\n")
+        f.write(f"[Gamma cmd {i}]\n@desc note for {i}\necho RAN-gamma-{i}\n\n")
+out, st = session(["2", "25"], rows=15)
+check("in a long list, typing 25 runs number 25", ran(out) == ["RAN-gamma-25"], out)
+check("a long list shows that there is more below", "more below" in out, out)
+out, st = session(["2", "\x1b[F", "\r"], rows=15)
+check("End jumps to the last command", ran(out) == ["RAN-gamma-30"], out)
+check("sections and notes show in the menu", "── First half" in out and "note for 30" in out, out)
+
+# 19. a click works on a scrolled list (row of the highlighted item)
+out, st = session(["2", "\x1b[F"], rows=15)
+m = list(re.finditer(r"\x1b\[7m\s*30 ", out))
+rowtext = out[:m[-1].start()].split("\x1b[H\x1b[2J")[-1] if m else ""
+row = rowtext.count("\n") + 1
+out, st = session(["2", "\x1b[F", f"\x1b[<0;10;{row}M", f"\x1b[<0;10;{row}m"], rows=15)
+check("clicking works on a scrolled list", ran(out) == ["RAN-gamma-30"], out)
+
+# 20. spacing mode for phone SSH apps still runs by number
+out, st = session(["2", "3\r"], env_extra={"QC_SPACING": "1"})
+check("QC_SPACING=1 menu still runs by number", ran(out) == ["RAN-gamma-3"], out)
+
+# 21. Turkish letters and emoji keep the highlight lined up
+with open(HOME + "/projects/gamma.qc", "a") as f:
+    f.write("[Sunucuyu yeniden başlat 🚀]\necho RAN-turkish\n")
+out, st = session(["2", "\x1b[F"], rows=60)
+line = [l for l in out.split("\n") if "başlat" in l][-1]
+check("Turkish letters and emoji are shown", "Sunucuyu yeniden başlat 🚀" in line, out)
+out, st = session(["2", "\x1b[F", "\r"], rows=60)
+check("a command with Turkish letters and emoji runs", ran(out) == ["RAN-turkish"], out)
 
 fails = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(fails)}/{len(results)} passed")

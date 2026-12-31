@@ -1,0 +1,15 @@
+#!/bin/sh
+# Fake ssh for tests: ignores options and host, runs the remote command string
+# with /bin/sh (like a remote login shell would), and logs what it was given.
+log="${QC_FAKE_SSH_LOG:-/dev/null}"
+host=""
+while [ "$#" -gt 1 ]; do
+  case "$1" in
+    -o|-p|-i|-l|-F|-J) shift ;;
+    -*) ;;
+    *) if [ -z "$host" ]; then host="$1"; fi ;;
+  esac
+  shift
+done
+echo "host=$host" >> "$log"
+exec /bin/sh -c "$1"
