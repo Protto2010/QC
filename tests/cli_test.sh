@@ -5,7 +5,7 @@
 # server is a small fake one, so nothing real is touched.
 QC="${1:-$(dirname "$0")/../qc}"; QC="$(cd "$(dirname "$QC")" && pwd)/$(basename "$QC")"
 FAKES="$(cd "$(dirname "$0")" && pwd)/fakes"
-T="$(mktemp -d "${TMPDIR:-/tmp}/qc-test.XXXXXX")"
+T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/qc-test.XXXXXX")" && pwd)"   # pwd tidies paths like /tmp//x
 export QC_HOME="$T/home" QC_STATE="$T/state" NO_COLOR=1 QC_NO_NOTIFY=1
 export QC_FAKE_SSH_LOG="$T/ssh.log" QC_FAKE_CRONTAB="$T/crontab" QC_FAKE_NOTIFY_LOG="$T/notify.log"
 export PATH="$FAKES:$PATH"
@@ -332,7 +332,7 @@ has "completion lists projects" "srv" q __complete projects
 t "completion lists command numbers" "1" sh -c "$B '$QC' __complete numbers srv | head -n 1"
 has "zsh completion names commands" "1:Where" q __complete commands srv
 t "bash completion script is valid" "0" sh -c "$B '$QC' completion bash | bash -n; echo \$?"
-t "bash completion works" "srv" bash -c "export PATH='$(dirname "$QC")':\$PATH; qc() { $B '$QC' \"\$@\"; }; source <($B '$QC' completion bash); COMP_WORDS=(qc sr); COMP_CWORD=1; _qc; printf '%s\n' \"\${COMPREPLY[@]}\""
+t "bash completion works" "srv" "$B" -c "export PATH='$(dirname "$QC")':\$PATH; qc() { $B '$QC' \"\$@\"; }; eval \"\$($B '$QC' completion bash)\"; COMP_WORDS=(qc sr); COMP_CWORD=1; _qc; printf '%s\n' \"\${COMPREPLY[@]}\""
 
 # ---------------------------------------------------------------- MCP server (20)
 if command -v python3 >/dev/null 2>&1; then

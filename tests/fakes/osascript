@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake osascript for tests (macOS notifications)
+echo "$*" >> "${QC_FAKE_NOTIFY_LOG:-/dev/null}"
