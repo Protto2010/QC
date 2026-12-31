@@ -46,7 +46,10 @@ def session(keys, args=(), rows=40, cols=100, env_extra=None):
     for k in keys:
         if isinstance(k, float):
             pump(k); continue
-        os.write(fd, k.encode() if isinstance(k, str) else k)
+        try:
+            os.write(fd, k.encode() if isinstance(k, str) else k)
+        except OSError:      # qc already exited (macOS reports EIO)
+            break
         pump(0.4)
     pump(1.0)
     try:
