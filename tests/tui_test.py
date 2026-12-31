@@ -149,7 +149,7 @@ check("a new .qc file is not run until you trust it", ran(out) == [] and "Trust 
 out, st = session(["2", "y\r", 0.5, "1"])
 os.chdir(cwd)
 check("after you say yes, the .qc runs in its own folder",
-      ran(out) == [f"RAN-local in {HOME}/repo"], out)
+      ran(out) in ([f"RAN-local in {HOME}/repo"], [f"RAN-local in {os.path.realpath(HOME)}/repo"]), out)
 
 # 13. e opens the editor, then the menu comes back
 out, st = session(["1", "e", 0.5, "1"], env_extra={"EDITOR": "true"})
