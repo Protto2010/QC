@@ -71,6 +71,8 @@ with `qc update` (or `brew upgrade qc`).
 | `qc skybound 1` | Runs command 1 with no menu |
 | `qc skybound restart` | Runs the command whose label starts with "restart" |
 | `qc -n skybound 1` | Dry run: shows exactly what would run, runs nothing |
+| `qc -t pelican 3` | Runs command 3 and shows its output as a table |
+| `t` (command menu) | Turns table view on or off for the next command |
 | `qc again` | Runs the last command again |
 | `qc history` / `qc recent` | What ran lately / favorites and recent |
 | `qc list` | Everything, numbered (`--json` for programs) |
@@ -121,6 +123,7 @@ stop
 - `@rcon` sends each line to the Minecraft server console over RCON. It reads
   `rcon.port` and `rcon.password` from `server.properties`. `qc rcon skybound list`
   sends one command.
+- `@table` shows the output as a table (see Tables below).
 - `@notify` plays a sound and shows a notice when it's done. Anything that
   takes longer than 20 seconds gets one anyway.
 - `qc templates` lists ready-made projects: minecraft-java, minecraft-systemd,
@@ -130,6 +133,41 @@ You can also put a `.qc` file in any folder. When you run `qc` there it shows
 up as project `.`. Because a downloaded folder could contain someone else's
 commands, qc shows you the file and asks before it runs one it hasn't seen
 (or one that changed). `qc trust` accepts it.
+
+## Tables
+
+`qc table` draws data as a table. It reads CSV, tab-separated text, rows
+split with `|`, Markdown tables, JSON, and column output like `docker ps`
+or `df -h`. Turkish letters and emoji line up.
+
+```
+docker stats --no-stream | qc table --sort "CPU %" -r
+qc table "Server|Players" "Skybound|12" "Lobby|0"
+qc table usage.csv --cols name,cpu --sort cpu
+```
+
+```
+┌─────────┬──────┬──────┐
+│ name    │  cpu │ ram  │
+├─────────┼──────┼──────┤
+│ pelican │ 12.5 │ 2.1G │
+│ wings   │    3 │ 512M │
+└─────────┴──────┴──────┘
+```
+
+Put `@table` under a command's label and its output always shows as a
+table. Options go on the same line, for example `@table --sort cpu -r`.
+Other options: `--cols a,b` (pick columns), `--no-header`, `--title "..."`,
+`--plain` (no lines), `--ascii`, and `--out csv|tsv|md|json` to turn the
+data into another format. A command can print rows as simple `a|b` lines
+and qc does the lining up:
+
+```
+[CPU and RAM usage]
+@table --sort cpu -r
+echo "name|cpu|ram"
+docker stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"
+```
 
 ## More
 

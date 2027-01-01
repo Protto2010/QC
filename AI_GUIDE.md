@@ -11,6 +11,8 @@ which saves tokens: `qc <project> <number>` instead of retyping commands.
 qc list --json                   # everything, as JSON (read this first)
 qc <project> <n> [name=value]    # run command n, filling {{name}} values
 qc -n <project> <n>              # dry run: print exactly what would run
+qc -t <project> <n>              # show this run's output as a table
+some-command | qc table          # draw any CSV, tabs, | rows, JSON or columns as a table
 qc add <project> "Label" "cmd" --by "<your name>"   # save a new command
 qc import --by "<your name>" <folder>   # save package.json/Makefile/compose... commands
 ```
@@ -76,7 +78,8 @@ Rules:
   Minecraft console command sent over RCON, using rcon.port and
   rcon.password from server.properties in the folder), `@notify` (a sound
   and desktop notice when it ends; long runs get one anyway), `@ask` (same
-  as `!`), `@dir sub/folder`.
+  as `!`), `@dir sub/folder`, `@table [options]` (shows the output as a
+  table; options as for `qc table`, e.g. `@table --sort cpu -r`).
 - `{{name}}` or `{{name:default}}` is a value asked for when it runs (or
   passed as `name=value`). Values reach the command as variables, so
   quotes and `$` in them are safe. Don't put `{{name}}` inside 'single
@@ -106,6 +109,8 @@ printf '%s\n' 'line 1' 'line 2' | qc add <project> "Label" -   # multi-line
 qc rm <project> <n|label>        # remove a command
 qc import [project] <folder>     # add -n first to see what it would add
 qc check                         # find mistakes in project files
+qc table [file] [--sort col] [-r] [--cols a,b] [--out json|csv|tsv|md]
+qc table "Name|Port" "mc|25565"  # rows straight from the arguments
 qc history [n] [--json]   qc again   qc status [--json]   qc log
 ```
 
@@ -122,3 +127,6 @@ you edit a .qc file by hand instead, run `qc check` afterwards.
 - Don't put passwords, tokens or keys in .qc files. Use `envfile` for them.
 - Mark anything that deletes, wipes, stops or overwrites with `--ask`.
 - Use `qc -n` to show the user what a command will do before running it.
+- For commands that print lists (usage, players, containers), add
+  `--table` so the user sees a table. Print rows as CSV, tabs or `a|b`
+  lines, with a header row first, and qc lines them up.

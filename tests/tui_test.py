@@ -208,6 +208,12 @@ check("Turkish letters and emoji are shown", "Sunucuyu yeniden başlat 🚀" in 
 out, st = session(["2", "\x1b[F", "\r"], rows=60)
 check("a command with Turkish letters and emoji runs", ran(out) == ["RAN-turkish"], out)
 
+# 22. t turns table view on for the next command
+with open(HOME + "/projects/gamma.qc", "a") as f:
+    f.write("[Rows]\nprintf 'RANCOL|b\\n1|2\\n'\n")
+out, st = session(["2", "t", "\x1b[F", "\r"], rows=60)
+check("t in the menu shows the output as a table", "│      1 │ 2 │" in out, out)
+
 fails = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(fails)}/{len(results)} passed")
 sys.exit(1 if fails else 0)

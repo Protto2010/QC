@@ -172,7 +172,8 @@ has "qc check names an unknown setting" "unknown setting 'colour'" q check
 has "qc check names an empty command" "[Empty] has no command" q check
 has "qc check names a broken value" "{{...}} value has a mistake" q check
 rm -f "$QC_HOME/projects/broken.qc"
-t "qc check passes on good files" "0" rc q check
+q add srv "Docker format" 'docker ps --format "{{.Names}}|{{.Status}}"' 2>/dev/null
+t "qc check passes on good files (docker {{.Format}} is fine)" "0" rc q check
 mkdir "$QC_HOME/projects/srv.qc.lock"
 has "a locked file is not written" "being changed by someone else" q add srv "Locked" "echo x"
 rmdir "$QC_HOME/projects/srv.qc.lock"
@@ -334,6 +335,52 @@ has "zsh completion names commands" "1:Where" q __complete commands srv
 t "bash completion script is valid" "0" sh -c "$B '$QC' completion bash | bash -n; echo \$?"
 t "bash completion works" "srv" "$B" -c "export PATH='$(dirname "$QC")':\$PATH; qc() { $B '$QC' \"\$@\"; }; eval \"\$($B '$QC' completion bash)\"; COMP_WORDS=(qc sr); COMP_CWORD=1; _qc; printf '%s\n' \"\${COMPREPLY[@]}\""
 
+# ---------------------------------------------------------------- tables
+export LANG=C.UTF-8
+t "table from CSV with quotes, numbers right-aligned" "┌──────────────┬───────┐
+│ NAME         │ CPU % │
+├──────────────┼───────┤
+│ pelican      │  12.5 │
+│ mc, skybound │    87 │
+└──────────────┴───────┘" sh -c "printf 'NAME,CPU %%\npelican,12.5\n\"mc, skybound\",87\n' | $B '$QC' table"
+t "table from arguments with | and Turkish letters and emoji" "┌─────────────┬────────┐
+│ Sunucu      │ Durum  │
+├─────────────┼────────┤
+│ Skybound 🚀 │ açık   │
+│ Lobi        │ kapalı │
+└─────────────┴────────┘" q table "Sunucu|Durum" "Skybound 🚀|açık" "Lobi|kapalı"
+t "table from docker-style columns, sorted" "NAMES  STATUS
+db     Up 5 minutes
+web    Up 2 hours" sh -c "printf 'CONTAINER ID   IMAGE          STATUS         NAMES\nabc123         nginx:latest   Up 2 hours     web\ndef456         postgres:16    Up 5 minutes   db\n' | $B '$QC' table --sort names --cols names,status --plain"
+t "numbers sort as numbers, -r reverses" "10
+ 9
+ 1" sh -c "printf 'n\n9\n10\n1\n' | $B '$QC' table --sort n -r --plain | tail -n 3"
+t "table from JSON, --cols picks columns" "name     cpu
+pelican  12.5
+mc         87" sh -c "echo '[{\"name\":\"pelican\",\"cpu\":12.5,\"up\":true},{\"name\":\"mc\",\"cpu\":87,\"up\":false}]' | $B '$QC' table --cols name,cpu --plain"
+t "table --json for AIs" '[{"a":"1","b":"x y"}]' sh -c "printf 'a\tb\n1\tx y\n' | $B '$QC' table --json"
+t "table --out csv quotes what needs it" 'a,b
+1,"x, y"' sh -c "printf 'a|b\n1|x, y\n' | $B '$QC' table --out csv"
+t "markdown tables are read" "A  B
+x  y" sh -c "printf '| A | B |\n|---|---|\n| x | y |\n' | $B '$QC' table --plain"
+t "ascii style without UTF-8" "+---+
+| A |
++---+
+| x |
++---+" sh -c "printf 'A\nx\n' | LANG=C LC_ALL=C $B '$QC' table"
+t "unknown column is explained" "1" rc q table --cols nope "a|b" "1|2"
+printf '\n[Usage]\n@table --sort cpu -r --plain\nprintf %s\n' "'name,cpu\\nmc,87\\npelican,12.5\\nwings,3\\n'" >> "$QC_HOME/projects/srv.qc"
+t "@table shows a command's output as a table" "name     cpu
+mc         87
+pelican  12.5
+wings       3" q srv usage
+printf '\n[Plain rows]\nprintf %s\n' "'a|b\\n1|2\\n'" >> "$QC_HOME/projects/srv.qc"
+has "-t shows any command as a table" "│ a │ b │" q -t srv "plain rows"
+t "without -t it's plain output" "a|b
+1|2" q srv "plain rows"
+q add srv "Tbl fail" "echo x; exit 5" --table 2>/dev/null
+t "exit code passes through @table" "5" rc q srv "tbl fail"
+
 # ---------------------------------------------------------------- MCP server (20)
 if command -v python3 >/dev/null 2>&1; then
   mcp_out="$(printf '%s\n' \
@@ -344,6 +391,7 @@ if command -v python3 >/dev/null 2>&1; then
     '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"qc_run","arguments":{"project":"srv","command":"via mcp","values":{"word":"works"}}}}' \
     '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"qc_run","arguments":{"project":"srv","command":"danger"}}}' \
     '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"qc_list","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"qc_table","arguments":{"data":"a,b\n1,2\n","out":"json"}}}' \
     | QC_BIN="$QC" python3 "$(dirname "$QC")/mcp/qc_mcp.py")"
   t "MCP server answers every request" "ok" python3 -c '
 import json,sys
@@ -354,6 +402,7 @@ assert not r[3]["result"]["isError"], r[3]
 assert "mcp works" in r[4]["result"]["content"][0]["text"], r[4]
 assert r[5]["result"]["isError"] and "confirm" in r[5]["result"]["content"][0]["text"], r[5]
 json.loads(r[6]["result"]["content"][0]["text"])
+assert json.loads(r[7]["result"]["content"][0]["text"])==[{"a":"1","b":"2"}], r[7]
 print("ok")' "$mcp_out"
   t "MCP adds are logged with the AI's name" "1" sh -c "grep -c 'TestAI' '$QC_HOME/projects/srv.qc'"
 fi
@@ -361,7 +410,7 @@ fi
 # ---------------------------------------------------------------- doctor, help, version
 has "doctor runs" "tools:" q doctor
 has "help mentions dry run" "dry run" q help
-t "version" "qc 1.1.0" q --version
+t "version" "qc 1.2.0" q --version
 
 echo; echo "$pass passed, $fail failed"
 rm -rf "$T"

@@ -26,6 +26,7 @@ TOOLS = [
                     "description": "Values for {{name}} fields in the command."},
          "confirm": {"type": "boolean", "description": "The user confirmed a command that asks first."},
          "dry_run": {"type": "boolean"},
+         "table": {"type": "boolean", "description": "Show the output as a table."},
          "timeout": {"type": "number", "description": "Seconds before giving up (default 600)."}}}},
     {"name": "qc_add",
      "description": "Save a new command in a project so it can be run by number later. Use {{name}} or {{name:default}} for values that change. Mark dangerous commands with ask_first.",
@@ -34,7 +35,14 @@ TOOLS = [
          "command": {"type": "string", "description": "One or more shell lines."},
          "description": {"type": "string"}, "section": {"type": "string"},
          "ask_first": {"type": "boolean"}, "background": {"type": "boolean"},
-         "rcon": {"type": "boolean", "description": "Lines are Minecraft console commands sent over RCON."}}}},
+         "rcon": {"type": "boolean", "description": "Lines are Minecraft console commands sent over RCON."},
+         "table": {"type": "boolean", "description": "Always show this command's output as a table."}}}},
+    {"name": "qc_table",
+     "description": "Turn text into a table: CSV, tab-separated, rows split with |, JSON, or column output like docker ps. Returns a drawn table, or JSON/CSV/Markdown with out.",
+     "inputSchema": {"type": "object", "required": ["data"], "properties": {
+         "data": {"type": "string"}, "sort": {"type": "string", "description": "Column name or number."},
+         "reverse": {"type": "boolean"}, "columns": {"type": "string", "description": "Comma-separated names or numbers."},
+         "out": {"type": "string", "enum": ["table", "json", "csv", "tsv", "md"]}}}},
     {"name": "qc_new",
      "description": "Make a new qc project. Optional folder the commands run in, host (user@pc to run over SSH) and template (see qc templates).",
      "inputSchema": {"type": "object", "required": ["name"], "properties": {
@@ -83,13 +91,14 @@ def call(name, a):
         args = []
         if a.get("confirm"): args.append("-y")
         if a.get("dry_run"): args.append("-n")
+        if a.get("table"): args.append("-t")
         args += ["--", a["project"], str(a["command"])]
         for k, v in (a.get("values") or {}).items():
             args.append("%s=%s" % (k, v))
         return qc(args, timeout=float(a.get("timeout") or 600))
     if name == "qc_add":
         args = ["add"]
-        for flag, key in (("--ask", "ask_first"), ("--background", "background"), ("--rcon", "rcon")):
+        for flag, key in (("--ask", "ask_first"), ("--background", "background"), ("--rcon", "rcon"), ("--table", "table")):
             if a.get(key): args.append(flag)
         if a.get("description"): args += ["--desc", a["description"]]
         if a.get("section"): args += ["--section", a["section"]]
@@ -102,6 +111,13 @@ def call(name, a):
         args += ["--", a["name"], a.get("title") or a["name"]]
         if a.get("folder"): args.append(a["folder"])
         return qc(args)
+    if name == "qc_table":
+        args = ["table", "--ascii"]
+        if a.get("sort"): args += ["--sort", a["sort"]]
+        if a.get("reverse"): args.append("-r")
+        if a.get("columns"): args += ["--cols", a["columns"]]
+        if a.get("out") and a["out"] != "table": args += ["--out", a["out"]]
+        return qc(args, stdin=a["data"])
     if name == "qc_history":
         return qc(["history", str(int(a.get("count") or 20)), "--json"])
     if name == "qc_status":
@@ -137,7 +153,7 @@ def main():
             send({"jsonrpc": "2.0", "id": rid, "result": {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "qc", "version": "1.1.0"},
+                "serverInfo": {"name": "qc", "version": "1.2.0"},
                 "instructions": "qc saves terminal commands by number. Use qc_list, then qc_run with a number instead of typing long commands. Save commands the user will repeat with qc_add."}})
         elif method == "ping":
             send({"jsonrpc": "2.0", "id": rid, "result": {}})

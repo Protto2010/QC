@@ -8,7 +8,7 @@
 # Needs only bash and the usual tools. Optional: ssh (remote projects),
 # tmux or screen (background runs), python3 (RCON and the MCP server).
 
-QC_VERSION="1.1.0"
+QC_VERSION="1.2.0"
 QC_REPO="${QC_REPO:-Protto2010/QC}"
 QC_HOME="${QC_HOME:-$HOME/.config/qc}"
 QC_PROJECTS="$QC_HOME/projects"
@@ -18,7 +18,7 @@ QC_RUN_SHELL="${QC_SHELL:-bash}"
 QC_NOTIFY_AFTER="${QC_NOTIFY_AFTER:-20}"
 
 CR=$'\r'; NL=$'\n'; TAB=$'\t'; US=$'\x1f'
-RESERVED=" list ls new add rm remove show edit path guide help version run run-file here history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon "
+RESERVED=" list ls new add rm remove show edit path guide help version run run-file here history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table "
 
 # Resolve this script's real path (for cron lines, finding mcp/, and qc update)
 QC_SELF="$0"
@@ -230,10 +230,10 @@ project_title() {  # quick read of the title line only
 load_project() {
   local file="$1" raw line re_head='^\[([^][[:space:]].*)\]$' re_sect='^=+[[:space:]]*(.*[^=[:space:]])[[:space:]]*=*$'
   local label="" body="" in_cmd=0 key val fdir lineno=0 hdr_line=0 section=""
-  local o_desc="" o_bg=0 o_ask=0 o_dir="" o_rcon=0 o_notify=0
+  local o_desc="" o_bg=0 o_ask=0 o_dir="" o_rcon=0 o_notify=0 o_table=""
   PJ_FILE="$file"; PJ_TITLE=""; PJ_DIR=""; PJ_DESC=""; PJ_STAY=""; PJ_HOST=""; PJ_SSH=""
   PJ_STATUS=""; PJ_ENVFILE=""; PJ_ENV_K=(); PJ_ENV_V=(); PJ_WARN=()
-  C_LABELS=(); C_RAW=(); C_CMDS=(); C_DESC=(); C_BG=(); C_ASK=(); C_DIR=(); C_SECT=(); C_RCON=(); C_NOTIFY=(); C_LINE=()
+  C_LABELS=(); C_RAW=(); C_CMDS=(); C_DESC=(); C_BG=(); C_ASK=(); C_DIR=(); C_SECT=(); C_RCON=(); C_NOTIFY=(); C_LINE=(); C_TABLE=()
   while IFS= read -r raw || [ -n "$raw" ]; do
     lineno=$((lineno + 1))
     raw="${raw%"$CR"}"
@@ -242,7 +242,7 @@ load_project() {
     if [[ $line =~ $re_head ]]; then
       _flush_cmd
       trim "${BASH_REMATCH[1]}"; label="$TRIMMED"; body=""; in_cmd=1; hdr_line=$lineno
-      o_desc=""; o_bg=0; o_ask=0; o_dir=""; o_rcon=0; o_notify=0
+      o_desc=""; o_bg=0; o_ask=0; o_dir=""; o_rcon=0; o_notify=0; o_table=""
       if [[ $label =~ $re_sect ]]; then section="${BASH_REMATCH[1]}"; label=""; fi
       continue
     fi
@@ -280,6 +280,7 @@ load_project() {
               @dir) o_dir="$val" ;;
               @rcon) o_rcon=1 ;;
               @notify) o_notify=1 ;;
+              @table) o_table="${val:- }" ;;
               *) PJ_WARN+=("line $lineno: unknown option '$key'") ;;
             esac
             continue ;;
@@ -306,7 +307,7 @@ _flush_cmd() {  # uses load_project's locals
   if [ -z "$TRIMMED" ]; then PJ_WARN+=("line $hdr_line: [$label] has no command under it"); label=""; return; fi
   C_RAW+=("$label"); C_LABELS+=("$(strip_bang "$label")"); C_CMDS+=("$body")
   C_DESC+=("$o_desc"); C_BG+=("$o_bg"); C_DIR+=("$o_dir"); C_SECT+=("$section")
-  C_RCON+=("$o_rcon"); C_NOTIFY+=("$o_notify"); C_LINE+=("$hdr_line")
+  C_RCON+=("$o_rcon"); C_NOTIFY+=("$o_notify"); C_LINE+=("$hdr_line"); C_TABLE+=("$o_table")
   if [ "${label#!}" != "$label" ] || [ "$o_ask" = 1 ]; then C_ASK+=(1); else C_ASK+=(0); fi
   label=""
 }
@@ -694,6 +695,13 @@ run_command() {
   if [ "${C_BG[$i]}" = 1 ]; then
     if [ -n "$PJ_HOST" ]; then ssh_cmd "$WRAPPER" 0; else ( exec bash -c "$WRAPPER" ); RUN_RC=$?; fi
     history_add "bg:$RUN_RC"
+  elif [ -n "${C_TABLE[$i]}" ] || [ "$OPT_TABLE" = 1 ]; then
+    # @table [options], or qc -t / t in the menu: show the output as a table
+    local topts
+    set -f; topts=(${C_TABLE[$i]}); set +f
+    ( exec_script "$SCRIPT"; exit "$RUN_RC" ) | ( JSON_OUT=0; cmd_table "${topts[@]}" )
+    RUN_RC=${PIPESTATUS[0]}
+    history_add "$RUN_RC"
   else
     exec_script "$SCRIPT"
     history_add "$RUN_RC"
@@ -1111,7 +1119,8 @@ interactive() {
       elif [ "${C_BG[$i]}" = 1 ]; then MENU_MARK[$i]="&"; MENU_MARKC[$i]="$C_DIM"
       else MENU_MARK[$i]=" "; MENU_MARKC[$i]=""; fi
     done
-    MENU_KEYS="b=back a=add *=favorite e=edit q=quit"; MENU_START="${CMD_START:-0}"; CMD_START=0
+    if [ "$OPT_TABLE" = 1 ]; then MENU_KEYS="b=back a=add *=favorite t=table:on e=edit q=quit"; else MENU_KEYS="b=back a=add *=favorite t=table e=edit q=quit"; fi
+    MENU_START="${CMD_START:-0}"; CMD_START=0
     menu
     case "$MENU_RESULT" in
       q) tui_end; exit 0 ;;
@@ -1119,6 +1128,7 @@ interactive() {
       a) add_command_prompt ;;
       e) tui_end; edit_file "$PJ_FILE"; tui_start ;;
       '*') toggle_fav "$PJ_FILE" "${C_LABELS[$MENU_SEL]}"; CMD_START=$MENU_SEL ;;
+      t) if [ "$OPT_TABLE" = 1 ]; then OPT_TABLE=0; else OPT_TABLE=1; fi; CMD_START=$MENU_SEL ;;
       *)
         tui_end
         V_NAMES=(); V_VALS=()
@@ -1387,6 +1397,436 @@ cmd_templates() {
   echo "  node                npm install, dev, test, build"
 }
 
+# ---------------------------------------------------------------- tables
+# qc table draws rows of data as a table. Rows come from the arguments, a file
+# or stdin. It reads CSV, tab-separated text, rows split with |, Markdown
+# tables, JSON (a list of objects or of lists), and column output like
+# `docker ps` or `df -h`.
+
+split_csv() {  # split_csv "line" -> CELLS (handles "quoted, fields" and "" escapes)
+  local s="$1" c cell="" inq=0 i n=${#1}
+  CELLS=()
+  case "$s" in *'"'*) ;; *)
+    while :; do
+      case "$s" in *,*) CELLS+=("${s%%,*}"); s="${s#*,}" ;; *) CELLS+=("$s"); break ;; esac
+    done
+    return ;;
+  esac
+  for ((i = 0; i < n; i++)); do
+    c="${s:i:1}"
+    if [ "$inq" = 1 ]; then
+      if [ "$c" = '"' ]; then
+        if [ "${s:i+1:1}" = '"' ]; then cell="$cell\""; i=$((i + 1)); else inq=0; fi
+      else cell="$cell$c"; fi
+    else
+      case "$c" in
+        '"') inq=1 ;;
+        ,) CELLS+=("$cell"); cell="" ;;
+        *) cell="$cell$c" ;;
+      esac
+    fi
+  done
+  CELLS+=("$cell")
+}
+
+split_on() {  # split_on "line" "sep" -> CELLS (sep is literal; "  " = 2+ spaces, " " = any blanks)
+  local s="$1" sep="$2" t
+  CELLS=()
+  case "$sep" in
+    " ")
+      set -f
+      # shellcheck disable=SC2086
+      set -- $s
+      set +f
+      CELLS=("$@"); return ;;
+    "  ")
+      trim "$s"; s="$TRIMMED"
+      while :; do
+        case "$s" in
+          *"  "*) t="${s%%"  "*}"; CELLS+=("$t"); s="${s#*"  "}"; trim "$s"; s="$TRIMMED" ;;
+          *) CELLS+=("$s"); break ;;
+        esac
+      done
+      return ;;
+  esac
+  while :; do
+    case "$s" in
+      *"$sep"*) t="${s%%"$sep"*}"; trim "$t"; CELLS+=("$TRIMMED"); s="${s#*"$sep"}" ;;
+      *) trim "$s"; CELLS+=("$TRIMMED"); break ;;
+    esac
+  done
+}
+
+table_gaps() {  # table_gaps lines... -> CUTS (start of each column), or 1 if none found
+  local maxl=0 l p k line
+  local -a SP=() starts=() keep=()
+  for line in "$@"; do [ "${#line}" -gt "$maxl" ] && maxl=${#line}; done
+  for ((p = 0; p < maxl; p++)); do SP[$p]=1; done
+  for line in "$@"; do
+    l=${#line}
+    for ((p = 0; p < l; p++)); do [ "${line:p:1}" = " " ] || SP[$p]=0; done
+  done
+  # a column starts where a non-space position follows a space (or the start)
+  for ((p = 0; p < maxl; p++)); do
+    if [ "${SP[$p]}" = 0 ] && { [ "$p" = 0 ] || [ "${SP[$((p - 1))]}" = 1 ]; }; then starts+=("$p"); fi
+  done
+  [ "${#starts[@]}" -ge 2 ] || return 1
+  # a piece that only the header reaches (like "ID" in "CONTAINER ID") joins the one before
+  local s e body has
+  keep=("${starts[0]}")
+  for ((k = 1; k < ${#starts[@]}; k++)); do
+    s=${starts[$k]}; e=$maxl; [ $((k + 1)) -lt ${#starts[@]} ] && e=${starts[$((k + 1))]}
+    has=0
+    for body in "${@:2}"; do
+      line="${body:s:e-s}"; [ -n "${line// /}" ] && { has=1; break; }
+    done
+    [ "$has" = 1 ] && keep+=("$s")
+  done
+  [ "${#keep[@]}" -ge 2 ] || return 1
+  CUTS=("${keep[@]}")
+}
+
+split_cuts() {  # split_cuts "line" -> CELLS, cut at CUTS
+  local k s e
+  CELLS=()
+  for ((k = 0; k < ${#CUTS[@]}; k++)); do
+    s=${CUTS[$k]}; e=""
+    [ $((k + 1)) -lt ${#CUTS[@]} ] && e=${CUTS[$((k + 1))]}
+    if [ -n "$e" ]; then trim "${1:s:e-s}"; else trim "${1:s}"; fi
+    CELLS+=("$TRIMMED")
+  done
+}
+
+TABLE_JSON_PY='import json,sys
+try:
+    d=json.load(sys.stdin)
+except ValueError as e:
+    sys.exit("qc: that JSON could not be read (%s)" % e)
+if isinstance(d,dict):
+    for k in ("items","data","rows","results","projects"):
+        if isinstance(d.get(k),list): d=d[k]; break
+    else: d=[d]
+def cell(v):
+    if v is None: return ""
+    if isinstance(v,bool): return "yes" if v else "no"
+    if isinstance(v,(dict,list)): return json.dumps(v,ensure_ascii=False)
+    return str(v)
+def clean(s): return cell(s).replace("\t"," ").replace("\n"," ").replace("\r"," ")
+if d and all(isinstance(r,dict) for r in d):
+    keys=[]
+    for r in d:
+        for k in r:
+            if k not in keys: keys.append(k)
+    print("\t".join(clean(k) for k in keys))
+    for r in d: print("\t".join(clean(r.get(k)) for k in keys))
+elif d and all(isinstance(r,list) for r in d):
+    for r in d: print("\t".join(clean(v) for v in r))
+else:
+    for r in d: print(clean(r))
+'
+
+is_num_cell() {
+  case "$1" in
+    ''|*[!0-9.,%+-]*) return 1 ;;
+    *[0-9]*) return 0 ;;
+  esac
+  return 1
+}
+
+cmd_table() {
+  local sep="" header=1 sort="" rev=0 cols="" fmt="" style="" a src="" title=""
+  local -a rows_in=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --sep|-s) shift; sep="$1" ;;
+      --csv) sep="," ;;
+      --tsv|--tabs) sep="$TAB" ;;
+      --no-header) header=0 ;;
+      --sort) shift; sort="$1" ;;
+      --reverse|-r) rev=1 ;;
+      --cols|--columns) shift; cols="$1" ;;
+      --title) shift; title="$1" ;;
+      --ascii) style=ascii ;;
+      --plain) style=plain ;;
+      --out) shift; fmt="$1" ;;
+      --file|-f) shift; src="$1" ;;
+      --) shift; while [ "$#" -gt 0 ]; do rows_in+=("$1"); shift; done; break ;;
+      *) rows_in+=("$1") ;;
+    esac
+    shift
+  done
+  [ "$JSON_OUT" = 1 ] && fmt=json
+  if [ -z "$src" ] && [ "${#rows_in[@]}" -eq 1 ] && [ -f "${rows_in[0]}" ]; then src="${rows_in[0]}"; rows_in=(); fi
+  [ -n "$src" ] && [ ! -f "$src" ] && die "no file $src"
+
+  # ---- read the lines
+  local -a lines=()
+  local line first=""
+  if [ "${#rows_in[@]}" -gt 0 ]; then
+    lines=("${rows_in[@]}")
+  else
+    if [ -z "$src" ] && [ -t 0 ]; then
+      die "usage: qc table [file]   or   command | qc table   or   qc table \"Name|Port\" \"mc|25565\"
+  reads CSV, tabs, | rows, JSON or column output (like docker ps)
+  options: --sep X --no-header --sort <col> -r --cols a,b --title T --ascii --plain --out csv|tsv|md|json"
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="${line%"$CR"}"
+      lines+=("$line")
+    done < "${src:-/dev/stdin}"
+  fi
+  # drop empty lines at the ends
+  while [ "${#lines[@]}" -gt 0 ] && { trim "${lines[0]}"; [ -z "$TRIMMED" ]; }; do lines=("${lines[@]:1}"); done
+  while [ "${#lines[@]}" -gt 0 ] && { trim "${lines[${#lines[@]}-1]}"; [ -z "$TRIMMED" ]; }; do unset "lines[$((${#lines[@]} - 1))]"; done
+  [ "${#lines[@]}" -eq 0 ] && { [ "$fmt" = json ] && echo "[]"; return 0; }
+
+  # ---- JSON in: turn it into tab-separated lines first
+  trim "${lines[0]}"; first="$TRIMMED"
+  if [ -z "$sep" ]; then case "$first" in '['*|'{'*)
+    command -v python3 >/dev/null 2>&1 || die "reading JSON needs python3"
+    local joined
+    joined="$(printf '%s\n' "${lines[@]}" | python3 -c "$TABLE_JSON_PY")" || exit 1
+    lines=()
+    while IFS= read -r line; do lines+=("$line"); done <<EOF
+$joined
+EOF
+    sep="$TAB"; trim "${lines[0]}"; first="$TRIMMED" ;;
+  esac; fi
+
+  # ---- pick the separator
+  local md=0
+  if [ -z "$sep" ]; then
+    case "$first" in
+      *"$TAB"*) sep="$TAB" ;;
+      '|'*'|') sep="|"; md=1 ;;
+      *'|'*) sep="|" ;;
+      *,*) sep="," ;;
+      *"  "*) sep="  " ;;
+      *) sep=" " ;;
+    esac
+  else
+    case "$sep" in tab|'\t') sep="$TAB" ;; space) sep=" " ;; comma) sep="," ;; esac
+  fi
+  case "$first" in '|'*'|') [ "$sep" = "|" ] && md=1 ;; esac
+
+  # ---- aligned columns (docker ps, df -h...): cut where every line has a space
+  local -a CUTS=()
+  if { [ "$sep" = "  " ] || [ "$sep" = " " ]; } && [ "${#lines[@]}" -ge 2 ]; then
+    table_gaps "${lines[@]}" && sep="cuts"
+  fi
+
+  # ---- split every line into cells (stored joined by US)
+  local -a R=()
+  local ncol=0 i j n
+  for line in "${lines[@]}"; do
+    trim "$line"
+    [ -z "$TRIMMED" ] && continue
+    if [ "$md" = 1 ]; then
+      line="$TRIMMED"; line="${line#|}"; line="${line%|}"
+      a="${line//[ :|-]/}"; [ -z "$a" ] && continue   # the |---|---| line
+    fi
+    if [ "$sep" = "," ]; then split_csv "$line"
+    elif [ "$sep" = cuts ]; then split_cuts "$line"
+    else split_on "$line" "$sep"; fi
+    [ "${#CELLS[@]}" -gt "$ncol" ] && ncol=${#CELLS[@]}
+    a=""
+    for ((j = 0; j < ${#CELLS[@]}; j++)); do
+      replace_all "${CELLS[$j]}" "$US" " "; replace_all "$REPLACED" "$TAB" " "
+      a="$a$REPLACED$US"
+    done
+    R+=("$a")
+  done
+  n=${#R[@]}
+  [ "$n" -eq 0 ] && return 0
+
+  # ---- cells into a grid: G[row*ncol+col]
+  local -a G=() H=()
+  local r c rest cell
+  for ((r = 0; r < n; r++)); do
+    rest="${R[$r]}"
+    for ((c = 0; c < ncol; c++)); do
+      cell="${rest%%"$US"*}"
+      case "$rest" in *"$US"*) rest="${rest#*"$US"}" ;; *) rest="" ;; esac
+      G[$((r * ncol + c))]="$cell"
+    done
+  done
+  if [ "$header" = 1 ]; then
+    for ((c = 0; c < ncol; c++)); do H[$c]="${G[$c]}"; [ -z "${H[$c]}" ] && H[$c]="col$((c + 1))"; done
+  else
+    for ((c = 0; c < ncol; c++)); do H[$c]="$((c + 1))"; done
+  fi
+  local start=$header
+  # body row order
+  local -a ORDER=()
+  for ((r = start; r < n; r++)); do ORDER+=("$r"); done
+
+  # ---- --cols: pick and order columns by name or number
+  local -a CI=()
+  if [ -n "$cols" ]; then
+    local want w k found
+    local IFS_SAVE="$IFS"; IFS=,
+    # shellcheck disable=SC2206
+    set -f; local -a wants=($cols); set +f
+    IFS="$IFS_SAVE"
+    for want in "${wants[@]}"; do
+      trim "$want"; w="$TRIMMED"; found=-1
+      if is_number "$w" && [ "$w" -ge 1 ] && [ "$w" -le "$ncol" ]; then found=$((w - 1))
+      else
+        for ((k = 0; k < ncol; k++)); do [ "$(lc "${H[$k]}")" = "$(lc "$w")" ] && { found=$k; break; }; done
+      fi
+      [ "$found" -ge 0 ] || die "no column called '$w'. The columns are: $(IFS=,; echo "${H[*]}")"
+      CI+=("$found")
+    done
+  else
+    for ((c = 0; c < ncol; c++)); do CI+=("$c"); done
+  fi
+
+  # ---- --sort by a column (numbers sort as numbers)
+  if [ -n "$sort" ] && [ "${#ORDER[@]}" -gt 1 ]; then
+    local sc=-1 k numeric=1 keyed
+    if is_number "$sort" && [ "$sort" -ge 1 ] && [ "$sort" -le "$ncol" ]; then sc=$((sort - 1))
+    else for ((k = 0; k < ncol; k++)); do [ "$(lc "${H[$k]}")" = "$(lc "$sort")" ] && { sc=$k; break; }; done; fi
+    [ "$sc" -ge 0 ] || die "no column called '$sort' to sort by. The columns are: $(IFS=,; echo "${H[*]}")"
+    for r in "${ORDER[@]}"; do cell="${G[$((r * ncol + sc))]}"; [ -z "$cell" ] || is_num_cell "$cell" || numeric=0; done
+    keyed=""
+    for r in "${ORDER[@]}"; do
+      cell="${G[$((r * ncol + sc))]}"
+      if [ "$numeric" = 1 ]; then cell="${cell//,/}"; cell="${cell%\%}"; [ -z "$cell" ] && cell=0; fi
+      keyed="$keyed$cell$TAB$r$NL"
+    done
+    ORDER=()
+    local -a sflags=(-s -t "$TAB" -k1,1)
+    [ "$numeric" = 1 ] && sflags+=(-g)
+    [ "$rev" = 1 ] && sflags+=(-r)
+    while IFS="$TAB" read -r cell r; do [ -n "$r" ] && ORDER+=("$r"); done <<EOF
+$(printf '%s' "$keyed" | LC_ALL=C sort "${sflags[@]}")
+EOF
+  elif [ "$rev" = 1 ]; then
+    local -a REV=()
+    for ((k = ${#ORDER[@]} - 1; k >= 0; k--)); do REV+=("${ORDER[$k]}"); done
+    ORDER=("${REV[@]}")
+  fi
+
+  # ---- other outputs (for AIs and scripts)
+  case "$fmt" in
+    ''|table) ;;
+    json)
+      printf '['
+      local firstrow=1
+      for r in "${ORDER[@]}"; do
+        [ "$firstrow" = 1 ] || printf ','; firstrow=0
+        printf '{'
+        for ((k = 0; k < ${#CI[@]}; k++)); do
+          c=${CI[$k]}; [ "$k" -gt 0 ] && printf ','
+          json_str "${H[$c]}"; printf '%s:' "$JSON"; json_str "${G[$((r * ncol + c))]}"; printf '%s' "$JSON"
+        done
+        printf '}'
+      done
+      printf ']\n'; return 0 ;;
+    csv|tsv|md)
+      local out rowv q
+      _emit_row() {  # uses fmt; args: cells...
+        local o="" v first=1
+        for v in "$@"; do
+          case "$fmt" in
+            csv) case "$v" in *[,\"]*|*" "*) replace_all "$v" '"' '""'; v="\"$REPLACED\"" ;; esac
+                 [ "$first" = 1 ] && o="$v" || o="$o,$v" ;;
+            tsv) [ "$first" = 1 ] && o="$v" || o="$o$TAB$v" ;;
+            md) replace_all "$v" "|" "\\|"; o="$o| $REPLACED " ;;
+          esac
+          first=0
+        done
+        [ "$fmt" = md ] && o="$o|"
+        printf '%s\n' "$o"
+      }
+      local -a hv=() bv=()
+      for c in "${CI[@]}"; do hv+=("${H[$c]}"); done
+      [ "$header" = 1 ] || [ "$fmt" = md ] && _emit_row "${hv[@]}"
+      if [ "$fmt" = md ]; then out="|"; for c in "${CI[@]}"; do out="$out---|"; done; echo "$out"; fi
+      for r in "${ORDER[@]}"; do
+        bv=(); for c in "${CI[@]}"; do bv+=("${G[$((r * ncol + c))]}"); done
+        _emit_row "${bv[@]}"
+      done
+      return 0 ;;
+    *) die "--out can be csv, tsv, md or json" ;;
+  esac
+
+  # ---- column widths (Turkish letters and emoji measured right)
+  local -a W=() NUM=()
+  local k cw
+  for ((k = 0; k < ${#CI[@]}; k++)); do
+    c=${CI[$k]}
+    str_width "${H[$c]}"; W[$k]=$WIDTH; NUM[$k]=1; cw=0
+    for r in "${ORDER[@]}"; do
+      cell="${G[$((r * ncol + c))]}"
+      str_width "$cell"; [ "$WIDTH" -gt "${W[$k]}" ] && W[$k]=$WIDTH
+      if [ -n "$cell" ]; then is_num_cell "$cell" || NUM[$k]=0; cw=1; fi
+    done
+    [ "$cw" = 0 ] && NUM[$k]=0
+  done
+  # fit the terminal: shrink the widest columns first
+  local total maxw=0 widest cols_now
+  if [ -t 1 ]; then cols_now="$(stty size </dev/tty 2>/dev/null)"; cols_now="${cols_now##* }"; fi
+  is_number "$cols_now" || cols_now="${COLUMNS:-0}"
+  is_number "$cols_now" || cols_now=0
+  if [ "$cols_now" -gt 20 ]; then
+    while :; do
+      total=1; widest=0; maxw=0
+      for ((k = 0; k < ${#W[@]}; k++)); do
+        total=$((total + W[k] + 3))
+        [ "${W[$k]}" -gt "$maxw" ] && { maxw=${W[$k]}; widest=$k; }
+      done
+      [ "$total" -le "$cols_now" ] || [ "$maxw" -le 4 ] && break
+      W[$widest]=$((W[widest] - 1))
+    done
+  fi
+
+  # ---- draw
+  local utf=0
+  case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) utf=1 ;; esac
+  [ -z "$style" ] && { [ "$utf" = 1 ] && style=box || style=ascii; }
+  local tl tm tr ml mm mr bl bm br hz vt
+  if [ "$style" = box ]; then tl="┌" tm="┬" tr="┐" ml="├" mm="┼" mr="┤" bl="└" bm="┴" br="┘" hz="─" vt="│"
+  else tl="+" tm="+" tr="+" ml="+" mm="+" mr="+" bl="+" bm="+" br="+" hz="-" vt="|"; fi
+  _rule() {  # left mid right
+    local o="$1" k seg
+    for ((k = 0; k < ${#W[@]}; k++)); do
+      printf -v seg '%*s' $((W[k] + 2)) ''; replace_all "$seg" " " "$hz"
+      o="$o$REPLACED"; [ "$k" -lt $((${#W[@]} - 1)) ] && o="$o$2"
+    done
+    printf '%s%s\n' "$o" "$3"
+  }
+  _cells() {  # bold(0/1) then the row's values
+    local b="$1" o k v pad; shift
+    if [ "$style" = plain ]; then o=""; else o="$vt"; fi
+    k=0
+    for v in "$@"; do
+      clip "$v" "${W[$k]}"; v="$CLIPPED"
+      str_width "$v"; printf -v pad '%*s' $((W[k] - WIDTH)) ''
+      if [ "$b" = 1 ]; then v="$C_B$v$C_R"; fi
+      if [ "${NUM[$k]}" = 1 ] && [ "$b" != 1 ]; then v="$pad$v"; else v="$v$pad"; fi
+      if [ "$style" = plain ]; then o="$o$v  "; else o="$o $v $vt"; fi
+      k=$((k + 1))
+    done
+    [ "$style" = plain ] && o="${o%"${o##*[! ]}"}"
+    printf '%s\n' "$o"
+  }
+  local -a hv=() bv=()
+  for c in "${CI[@]}"; do hv+=("${H[$c]}"); done
+  [ -n "$title" ] && printf '%s%s%s\n' "$C_B" "$title" "$C_R"
+  [ "$style" != plain ] && _rule "$tl" "$tm" "$tr"
+  if [ "$header" = 1 ]; then
+    _cells 1 "${hv[@]}"
+    [ "$style" != plain ] && _rule "$ml" "$mm" "$mr"
+  fi
+  for r in "${ORDER[@]}"; do
+    bv=(); for c in "${CI[@]}"; do bv+=("${G[$((r * ncol + c))]}"); done
+    _cells 0 "${bv[@]}"
+  done
+  [ "$style" != plain ] && _rule "$bl" "$bm" "$br"
+  return 0
+}
+
 # ---------------------------------------------------------------- subcommands
 valid_slug() {
   case "$1" in
@@ -1452,6 +1892,7 @@ _append_command() {  # file label cmd
     echo "# added by $(who) on $(date '+%Y-%m-%d')"
     echo "[$label]"
     if [ -n "$OPT_DESC" ]; then echo "@desc $OPT_DESC"; fi
+    if [ "$OPT_TABLE" = 1 ]; then echo "@table"; fi
     if [ "$OPT_BG" = 1 ]; then echo "@background"; fi
     if [ "$OPT_RCON" = 1 ]; then echo "@rcon"; fi
     printf '%s\n' "$cmd"
@@ -1526,7 +1967,7 @@ json_project() {  # the loaded project as JSON -> stdout
     json_str "${C_CMDS[$i]}"; printf ',"command":%s' "$JSON"
     json_str "${C_DESC[$i]}"; printf ',"description":%s' "$JSON"
     json_str "${C_SECT[$i]}"; printf ',"section":%s' "$JSON"
-    printf ',"asks_first":%s,"background":%s,"rcon":%s' "$(json_bool "${C_ASK[$i]}")" "$(json_bool "${C_BG[$i]}")" "$(json_bool "${C_RCON[$i]}")"
+    printf ',"asks_first":%s,"background":%s,"rcon":%s,"table":%s' "$(json_bool "${C_ASK[$i]}")" "$(json_bool "${C_BG[$i]}")" "$(json_bool "${C_RCON[$i]}")" "$( [ -n "${C_TABLE[$i]}" ] && printf true || printf false)"
     placeholders_in "${C_CMDS[$i]}"; printf ',"values":['
     for ((j = 0; j < ${#PH_NAMES[@]}; j++)); do
       [ "$j" -gt 0 ] && printf ','
@@ -1554,6 +1995,7 @@ cmd_list() {
       sect="${C_SECT[$i]}"
       printf '%4s  %s%s' "$((i + 1))" "${C_LABELS[$i]}" "$(asks_first "${C_ASK[$i]}")"
       [ "${C_BG[$i]}" = 1 ] && printf '  %s(background)%s' "$C_DIM" "$C_R"
+      [ -n "${C_TABLE[$i]}" ] && printf '  %s(shows a table)%s' "$C_DIM" "$C_R"
       echo
       [ -n "${C_DESC[$i]}" ] && printf '        %s%s%s\n' "$C_CYN" "${C_DESC[$i]}" "$C_R"
       if [ "${C_RCON[$i]}" = 1 ]; then printf '%s' "${C_CMDS[$i]}" | sed "s/^/        ${C_DIM}rcon> /;s/\$/${C_R}/"
@@ -1680,7 +2122,7 @@ cmd_check() {
       case "${C_CMDS[$j]}" in *'{{'*)
         rest="${C_CMDS[$j]}"
         while [[ $rest =~ $RE_PH ]]; do rest="${rest/"${BASH_REMATCH[0]}"/}"; done
-        case "$rest" in *'{{'*) issues+=("\"${C_LABELS[$j]}\": a {{...}} value has a mistake (write {{name}} or {{name:default}})") ;; esac ;;
+        if [[ $rest =~ \{\{[A-Za-z_] ]]; then issues+=("\"${C_LABELS[$j]}\": a {{...}} value has a mistake (write {{name}} or {{name:default}})"); fi ;;
       esac
       if [ "${C_RCON[$j]}" = 1 ] && [ -z "$PJ_HOST" ] && ! command -v python3 >/dev/null 2>&1; then issues+=("\"${C_LABELS[$j]}\" uses RCON, which needs python3"); fi
       if [ "${C_BG[$j]}" = 1 ] && [ -z "$PJ_HOST" ] && ! command -v tmux >/dev/null 2>&1 && ! command -v screen >/dev/null 2>&1; then
@@ -1804,7 +2246,7 @@ cmd_completion() {
 _qc() {
   local cur="${COMP_WORDS[COMP_CWORD]}" words=() w i
   for ((i = 1; i < COMP_CWORD; i++)); do w="${COMP_WORDS[$i]}"; case "$w" in -*) ;; *) words+=("$w") ;; esac; done
-  local subs="list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon help"
+  local subs="list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table help"
   case "${#words[@]}" in
     0) COMPREPLY=( $(compgen -W "$(qc __complete projects 2>/dev/null) $subs" -- "$cur") ) ;;
     1) case "${words[0]}" in
@@ -1828,7 +2270,7 @@ _qc() {
   local -a args projs cmds subs
   local w
   for w in ${words[2,CURRENT-1]}; do [[ $w == -* ]] || args+=("$w"); done
-  subs=(list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon help)
+  subs=(list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table help)
   if (( ${#args} == 0 )); then
     projs=("${(@f)$(qc __complete projects-described 2>/dev/null)}")
     _describe 'project' projs; compadd -a subs
@@ -1857,7 +2299,7 @@ function __qc_args
 end
 complete -c qc -f
 complete -c qc -n 'test (count (__qc_args)) -eq 0' -a '(qc __complete projects-fish)'
-complete -c qc -n 'test (count (__qc_args)) -eq 0' -a 'list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon help'
+complete -c qc -n 'test (count (__qc_args)) -eq 0' -a 'list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table help'
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and contains -- (__qc_args)[1] list ls show rm fav edit path status rcon schedule add' -a '(qc __complete projects-fish)'
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and not contains -- (__qc_args)[1] list ls show rm fav edit path status rcon schedule add new import templates again recent check log history doctor update sync mcp trust help guide unschedule completion' -a '(qc __complete commands-fish (__qc_args)[1])'
 complete -c qc -n 'test (count (__qc_args)) -eq 2; and contains -- (__qc_args)[1] show rm fav schedule' -a '(qc __complete commands-fish (__qc_args)[2])'
@@ -2045,6 +2487,7 @@ ${C_B}qc${C_R} - quick commands (version $QC_VERSION)
   qc <project> <n|label> [name=value ...]
                              run a command right away (e.g. qc skybound 1)
   qc -n <project> <n>        dry run: show exactly what would run, run nothing
+  qc -t <project> <n>        show this run's output as a table
   qc again                   run the last command again
   qc list [project] [--json] print projects and their numbered commands
   qc show <project> <n>      print a command without running it
@@ -2052,7 +2495,7 @@ ${C_B}qc${C_R} - quick commands (version $QC_VERSION)
   Adding
   qc new <name> ["Title"] [folder] [--template T] [--host user@pc]
   qc add <project> "Label" "command"   (- reads the command from stdin)
-         options: --ask --background --rcon --desc "..." --section "..." --by "name"
+         options: --ask --background --rcon --table --desc "..." --section "..." --by "name"
   qc rm <project> <n|label>  remove a command
   qc import [project] [folder]   commands from package.json, Makefile, compose...
   qc templates               ready-made projects (Minecraft, Docker, Proxmox...)
@@ -2061,6 +2504,10 @@ ${C_B}qc${C_R} - quick commands (version $QC_VERSION)
   Everyday
   qc history [n]   qc recent   qc fav <project> <n>   qc status [project]
   qc rcon <project> <minecraft command>
+  qc table [file]            draw CSV, tabs, | rows, JSON or column output as a table
+         e.g. docker ps | qc table    qc table "Name|Port" "mc|25565"
+         options: --sort col -r --cols a,b --sep X --no-header --title T
+                  --ascii --plain --out csv|tsv|md|json
   qc schedule <project> <n> "0 4 * * *"   qc schedule list   qc unschedule <n>
   qc sync init <git address>   qc sync
 
@@ -2086,7 +2533,7 @@ cmd_guide() {
 }
 
 # ---------------------------------------------------------------- main
-ASSUME_YES=0; DRY_RUN=0; JSON_OUT=0; ADD_ASK=0; OPT_BG=0; OPT_RCON=0; TRUST_FLAG=0
+ASSUME_YES=0; DRY_RUN=0; JSON_OUT=0; ADD_ASK=0; OPT_BG=0; OPT_RCON=0; TRUST_FLAG=0; OPT_TABLE=0
 OPT_DESC=""; OPT_SECTION=""; OPT_TEMPLATE=""; OPT_HOST=""
 ARGS=()
 while [ "$#" -gt 0 ]; do
@@ -2097,6 +2544,7 @@ while [ "$#" -gt 0 ]; do
     --ask|--confirm) ADD_ASK=1 ;;
     --background|--bg) OPT_BG=1 ;;
     --rcon) OPT_RCON=1 ;;
+    -t|--table) OPT_TABLE=1 ;;
     --trust) TRUST_FLAG=1 ;;
     --desc|--description) shift; OPT_DESC="$1" ;;
     --section) shift; OPT_SECTION="$1" ;;
@@ -2140,6 +2588,7 @@ case "$1" in
   log) cmd_log "$2" ;;
   mcp) cmd_mcp ;;
   rcon) shift; cmd_rcon "$@" ;;
+  table) shift; cmd_table "$@" ;;
   path)
     if [ -n "$2" ]; then load_projects; resolve_project "$2"; echo "${P_FILES[$RP_INDEX]}"; else echo "$QC_PROJECTS"; fi ;;
   edit)
