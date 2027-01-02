@@ -1,7 +1,7 @@
 # Tests for qc for Windows. Harmless commands in a temporary folder.
 # Runs on Windows (PowerShell 5.1 and 7) and on Linux or macOS with pwsh.
 #   pwsh -File windows/test.ps1            powershell -File windows\test.ps1
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 would stop on a program's stderr
 $qc = Join-Path $PSScriptRoot 'qc.ps1'
 $repo = Split-Path -Parent $PSScriptRoot
 $isWin = ($env:OS -eq 'Windows_NT')
@@ -20,6 +20,7 @@ foreach ($c in @('python3', 'python')) { $g = Get-Command $c -ErrorAction Silent
 function Q {   # run qc as its own program, like the qc command does -> stdout; stderr in $Err, exit code in $Rc
   $errf = Join-Path $tmp 'stderr.txt'
   $in = $script:Stdin; $script:Stdin = $null
+  $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 turns a program's stderr into errors
   if ($null -ne $in) { $out = $in | & $ps -NoProfile -ExecutionPolicy Bypass -File $qc @args 2>$errf }
   else { $out = & $ps -NoProfile -ExecutionPolicy Bypass -File $qc @args 2>$errf }
   $script:Rc = $LASTEXITCODE
