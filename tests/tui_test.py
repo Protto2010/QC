@@ -238,6 +238,13 @@ out, st = session(["1\r", 0.5, "1\r", "Learned two\r"], args=("learn",), env_ext
 listing = q("list", "alpha")
 check("qc learn saves the command you pick", "Learned two" in listing and "printf RAN-learned-two" in listing, out + listing)
 
+# 27. first run with no projects: welcome, then n makes a project for this folder
+empty = HOME + "/empty"
+os.makedirs(empty + "/projects", exist_ok=True)
+out, st = session(["n", "firstone\r"], env_extra={"QC_HOME": empty, "QC_STATE": empty + "/state"})
+made = os.path.exists(empty + "/projects/firstone.qc")
+check("first run shows a welcome, and n makes a project", "Welcome to qc" in out and made, out)
+
 fails = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(fails)}/{len(results)} passed")
 sys.exit(1 if fails else 0)

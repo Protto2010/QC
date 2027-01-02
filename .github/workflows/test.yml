@@ -23,6 +23,12 @@ jobs:
         run: QC_TEST_BASH=/bin/bash /bin/bash tests/cli_test.sh ./qc
       - name: Menu tests (system /bin/bash)
         run: python3 tests/tui_test.py ./qc /bin/bash
+      - name: Speed (20 projects, 400 commands)
+        run: python3 tests/speed_test.py ./qc /bin/bash
+      - name: qc save in a real bash
+        run: python3 tests/hook_test.py . bash
+      - name: qc save in a real zsh
+        run: if command -v zsh >/dev/null; then python3 tests/hook_test.py . zsh; fi
       - name: Odd project files (fuzz)
         run: python3 tests/fuzz_test.py ./qc /bin/bash 40
       - name: Install from this checkout

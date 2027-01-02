@@ -1229,11 +1229,21 @@ interactive() {
   local want_project="$1" pi=-1 i
   load_projects
   if [ "${#P_SLUGS[@]}" -eq 0 ] && [ -z "$want_project" ]; then
-    echo "qc has no projects yet."
-    echo "Make one with:      qc new myserver \"My server\" ~/servers/my"
-    echo "Or from a template: qc templates"
-    echo "Then add a command: qc add myserver \"Restart server\" \"systemctl restart my\""
-    echo "Projects live in: $QC_PROJECTS"
+    printf '%sWelcome to qc.%s You have no projects yet. How do you want to start?\n\n' "$C_B" "$C_R"
+    echo "  l  find commands you type often, and save the ones you pick (qc learn)"
+    echo "  n  make an empty project for this folder ($PWD)"
+    echo "  t  start from a template (Minecraft, Docker, systemd, Proxmox, Node)"
+    echo "  q  not now"
+    printf '\nPress a letter: '
+    local k; IFS= read -rsn1 k </dev/tty; echo
+    case "$k" in
+      l|L) cmd_learn ;;
+      n|N) slugify "${PWD##*/}"; printf 'Short name for it [%s]: ' "${SLUG:-myproject}"; IFS= read -r k </dev/tty
+           cmd_new "${k:-${SLUG:-myproject}}" "${PWD##*/}" "$PWD"
+           echo "Now run a command you use here, then type: qc save" ;;
+      t|T) cmd_templates ;;
+      *) echo "Later, then. Projects live in $QC_PROJECTS, and qc save keeps the command you just ran." ;;
+    esac
     exit 0
   fi
   if [ -n "$want_project" ]; then resolve_project "$want_project"; pi=$RP_INDEX; fi
@@ -3708,7 +3718,7 @@ EOF
     ;;
     zsh) cat <<'EOF'
 # qc tab completion for zsh
-(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }
+(( $+functions[compdef] )) || { autoload -Uz compinit && compinit -i; }
 _qc() {
   local -a args projs cmds subs
   local w
