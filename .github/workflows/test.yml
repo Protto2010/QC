@@ -1,4 +1,5 @@
-# Runs qc's tests on Linux and on macOS (with the old bash 3.2 that Macs have).
+# Runs qc's tests on Linux and on macOS (with the old bash 3.2 that Macs have),
+# and qc for Windows with PowerShell 7 and Windows PowerShell 5.1.
 # The tests only run harmless test commands in temporary folders: ssh,
 # crontab and notifications are faked, and nothing real is started or changed.
 name: tests
@@ -52,6 +53,30 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Windows (PowerShell) tests
+      - name: qc for Windows tests (PowerShell 7)
         shell: pwsh
         run: ./windows/test.ps1
+      - name: qc for Windows tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./windows/test.ps1
+      - name: Install with install.ps1, then run qc from cmd and PowerShell
+        shell: pwsh
+        run: |
+          $env:QC_BIN = Join-Path $env:RUNNER_TEMP 'qcbin'
+          $env:QC_HOME = Join-Path $env:RUNNER_TEMP 'qchome'
+          ./windows/install.ps1 -NoPath
+          & "$env:QC_BIN\qc.cmd" version
+          & "$env:QC_BIN\qc.cmd" list
+          $j = cmd /d /c "`"$env:QC_BIN\qc.cmd`" list --json" | ConvertFrom-Json
+          if (-not $j.projects) { throw 'the example project is missing' }
+          . (Join-Path $env:QC_HOME 'qc-profile.ps1')
+          qc list example
+  windows-on-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: qc for Windows tests with pwsh on Linux (remote hosts, menu keys)
+        shell: pwsh
+        run: ./windows/test.ps1
+      - name: qc for Windows menu tests
+        run: python3 windows/test_menu.py windows/qc.ps1

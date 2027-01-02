@@ -8,7 +8,7 @@
 # Needs only bash and the usual tools. Optional: ssh (remote projects),
 # tmux or screen (background runs), python3 (RCON and the MCP server).
 
-QC_VERSION="1.4.0"
+QC_VERSION="1.5.0"
 QC_REPO="${QC_REPO:-Protto2010/QC}"
 QC_HOME="${QC_HOME:-$HOME/.config/qc}"
 QC_PROJECTS="$QC_HOME/projects"
@@ -540,8 +540,23 @@ placeholders_in() {  # placeholders_in "cmd" -> PH_NAMES PH_DEFS (unique, in ord
 # Values go into shell commands as variables (QC_VAL_name), so quotes, spaces
 # and $ in a value can never change what the command does. In RCON lines
 # (raw: $2 = 1) the text is put in as it is.
+in_single_quotes() {  # in_single_quotes "text" -> true if the text ends inside '...'
+  local t="$1" st=0 i c
+  for ((i = 0; i < ${#t}; i++)); do
+    c="${t:i:1}"
+    if [ $st = 1 ]; then [ "$c" = "'" ] && st=0; continue; fi
+    if [ "$c" = '\' ]; then i=$((i + 1)); continue; fi
+    if [ $st = 2 ]; then [ "$c" = '"' ] && st=0; continue; fi
+    if [ "$c" = "'" ]; then st=1; elif [ "$c" = '"' ]; then st=2; fi
+  done
+  [ $st = 1 ]
+}
+var_ref() {  # var_ref "text so far" VAR -> REF: ${VAR}, or '"${VAR}"' inside single quotes
+  case "$1" in *"'"*) if in_single_quotes "$1"; then REF="'\"\${$2}\"'"; return; fi ;; esac
+  REF="\${$2}"
+}
 fill_placeholders() {  # fill_placeholders "cmd" [raw] -> FILLED (asks for missing values)
-  local rest="$1" raw="${2:-0}" out="" tok name def ans
+  local rest="$1" raw="${2:-0}" out="" tok name def ans REF
   while [[ $rest =~ $RE_PH ]]; do
     tok="${BASH_REMATCH[0]}"; name="${BASH_REMATCH[1]}"; def="${BASH_REMATCH[3]}"
     out="$out${rest%%"$tok"*}"; rest="${rest#*"$tok"}"
@@ -553,14 +568,14 @@ fill_placeholders() {  # fill_placeholders "cmd" [raw] -> FILLED (asks for missi
         S_NAMES+=("$def"); S_VALS+=("$VALUE")
       elif [ "$DRY_RUN" = 1 ]; then S_NAMES+=("$def"); S_VALS+=("(hidden)")
       fi
-      if [ "$raw" = 1 ]; then secret_value_known "$def"; out="$out$SVALUE"; else out="$out\${QC_SECRET_$def}"; fi
+      if [ "$raw" = 1 ]; then secret_value_known "$def"; out="$out$SVALUE"; else var_ref "$out" "QC_SECRET_$def"; out="$out$REF"; fi
       continue
     fi
     if ! value_of "$name"; then
       case "$def" in pick:*)   # {{name:pick:command}}: choose from what the command prints
         if [ "$DRY_RUN" = 1 ]; then out="$out$tok"; continue; fi
         pick_value "$name" "${def#pick:}"; set_value "$name" "$VALUE"
-        if [ "$raw" = 1 ]; then out="$out$VALUE"; else out="$out\${QC_VAL_$name}"; fi
+        if [ "$raw" = 1 ]; then out="$out$VALUE"; else var_ref "$out" "QC_VAL_$name"; out="$out$REF"; fi
         continue ;;
       esac
       if [ "$DRY_RUN" = 1 ] && [ -z "$def" ]; then out="$out$tok"; continue; fi
@@ -575,7 +590,7 @@ fill_placeholders() {  # fill_placeholders "cmd" [raw] -> FILLED (asks for missi
       fi
       set_value "$name" "$ans"; VALUE="$ans"
     fi
-    if [ "$raw" = 1 ]; then out="$out$VALUE"; else out="$out\${QC_VAL_$name}"; fi
+    if [ "$raw" = 1 ]; then out="$out$VALUE"; else var_ref "$out" "QC_VAL_$name"; out="$out$REF"; fi
   done
   FILLED="$out$rest"
 }

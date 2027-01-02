@@ -1,5 +1,13 @@
 # What changed in qc
 
+## 1.5.0
+- qc for Windows is now the full qc: every command and option from the Mac and Linux qc, in PowerShell 5.1 and 7.
+- One-line install in PowerShell: `irm https://raw.githubusercontent.com/Protto2010/QC/main/get.ps1 | iex`. `qc.cmd` runs it from cmd.
+- Schedules use Task Scheduler, secrets use Windows' own encryption, notices show as Windows notifications.
+- Tab completion, `qc save` and `qc learn` in PowerShell; `shell = bash`, `wsl` or `cmd` per project.
+- Fixed on every system: a `{{value}}` inside 'single quotes' is now filled in (it was left as a variable name).
+- Tests on GitHub now run qc for Windows in PowerShell 7 and 5.1, and its menu with real key presses.
+
 ## 1.4.0
 - `qc save` keeps the command you just ran. It asks only which project and a label, and offers to ask first for commands that stop or delete things.
 - `qc learn` finds commands you type often in your zsh, bash or fish history and offers to save them. It skips ones that look like they hold a password or token.

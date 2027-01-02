@@ -682,10 +682,15 @@ print("ok")' "$mcp_out"
   t "MCP adds are logged with the AI's name" "1" sh -c "grep -c 'TestAI' '$QC_HOME/projects/srv.qc'"
 fi
 
+# ---------------------------------------------------------------- values inside quotes
+q new quotes >/dev/null 2>&1
+q add quotes 'Single' "echo 'in {{v}} here' \"dq {{v}}\" 'it'\\''s {{v}}'" >/dev/null 2>&1
+t "a value inside 'single quotes' is filled in and stays text" "in a'b \$(exit 9) \"c\" here dq a'b \$(exit 9) \"c\" it's a'b \$(exit 9) \"c\"" q quotes single "v=a'b \$(exit 9) \"c\""
+
 # ---------------------------------------------------------------- doctor, help, version
 has "doctor runs" "tools:" q doctor
 has "help mentions dry run" "dry run" q help
-t "version" "qc 1.4.0" q --version
+t "version" "qc 1.5.0" q --version
 
 echo; echo "$pass passed, $fail failed"
 rm -rf "$T"

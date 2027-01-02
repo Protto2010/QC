@@ -230,8 +230,17 @@ qc pull skybound logs/latest.log .</pre>
 
   <section id="windows">
     <h2>Windows</h2>
-    <h3>A smaller qc for PowerShell</h3>
-    <p><code>windows/qc.ps1</code> reads the same project files and has the menu, running by number, values, list, show, new and add. Install it with <code>powershell -ExecutionPolicy Bypass -File windows\install.ps1</code>. With WSL, the full qc works as on Linux.</p>
+    <h3>The full qc, in PowerShell</h3>
+    <p>Install it in PowerShell with <code>irm https://raw.githubusercontent.com/Protto2010/QC/main/get.ps1 | iex</code>, then open a new window and type <code>qc</code>. It reads the same project files and has every command and option. It works in Windows PowerShell 5.1 and PowerShell 7, and from cmd through <code>qc.cmd</code>.</p>
+    <ul>
+      <li><b>Commands run in PowerShell.</b> <code>shell = bash</code> runs a project's commands with Git Bash, <code>shell = wsl</code> with WSL and <code>shell = cmd</code> with cmd. <code>host = ...</code> runs them over ssh, as on a Mac.</li>
+      <li><b>Values</b> work everywhere, also inside 'single quotes'.</li>
+      <li><b>Schedules</b> go into Task Scheduler, in a folder called qc, and run hidden. Cron times work when Task Scheduler can follow them, such as <code>"0 4 * * *"</code> or <code>"daily 04:00"</code>.</li>
+      <li><b>Secrets</b> use Windows' own encryption, so only your Windows account can read them.</li>
+      <li><b>Tab completion and <code>qc save</code></b> come from a helper the installer adds to your PowerShell profile. <code>qc learn</code> reads your PowerShell history.</li>
+      <li><b>Templates:</b> <code>minecraft-windows</code>, <code>windows-service</code> and <code>this-pc</code>.</li>
+      <li>Clicking in the menu works on Mac and Linux. On Windows use numbers, the arrow keys or search.</li>
+    </ul>
   </section>
 
   <section id="help">

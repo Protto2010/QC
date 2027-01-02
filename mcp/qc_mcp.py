@@ -8,7 +8,8 @@ Start it with:  qc mcp
 """
 import json, os, subprocess, sys
 
-QC = os.environ.get("QC_BIN") or "qc"
+# QC_CMD is the whole command as a JSON list (qc for Windows sets it); else QC_BIN or qc on PATH
+QC = json.loads(os.environ["QC_CMD"]) if os.environ.get("QC_CMD") else [os.environ.get("QC_BIN") or "qc"]
 PROTOCOL = "2025-06-18"
 CLIENT = "AI"
 
@@ -77,7 +78,7 @@ TOOLS = [
 def qc(args, stdin=None, timeout=120):
     env = dict(os.environ, NO_COLOR="1", QC_BY=CLIENT, QC_NO_NOTIFY="1")
     try:
-        p = subprocess.run([QC, *args], input=stdin, capture_output=True, text=True,
+        p = subprocess.run([*QC, *args], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, env=env, stdin=None if stdin is not None else subprocess.DEVNULL)
     except subprocess.TimeoutExpired as e:
         out = (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -169,7 +170,7 @@ def main():
             send({"jsonrpc": "2.0", "id": rid, "result": {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "qc", "version": "1.4.0"},
+                "serverInfo": {"name": "qc", "version": "1.5.0"},
                 "instructions": "qc saves terminal commands by number. Use qc_list, then qc_run with a number instead of typing long commands. Save commands the user will repeat with qc_add."}})
         elif method == "ping":
             send({"jsonrpc": "2.0", "id": rid, "result": {}})

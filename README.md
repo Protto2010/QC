@@ -20,8 +20,8 @@ instead of typing (or asking an AI to type) the same commands again.
  type a number or click · ↑↓ Enter · / search · b back · a add · * favorite
 ```
 
-Works on macOS and Linux (and WSL on Windows) with the bash that's already
-there, macOS's old bash 3.2 included. Nothing else is needed. ssh, tmux and
+Works on macOS and Linux with the bash that's already there, macOS's old
+bash 3.2 included, and on Windows in PowerShell (see [Windows](#windows)). Nothing else is needed. ssh, tmux and
 python3 are used for some extras when they're installed.
 
 ## Install
@@ -232,10 +232,39 @@ once. With `@table`, the results come back as one table with a host column.
 
 ## Windows
 
-`windows/qc.ps1` is a smaller qc for PowerShell. It reads the same project
-files and has the menu, running by number, values, list, show, new and add.
-Install it with `powershell -ExecutionPolicy Bypass -File windows\install.ps1`.
-With WSL, the full qc works as on Linux.
+qc for Windows is the full qc, written in PowerShell. It reads the same project
+files and has the same commands and options as on a Mac. Install it in
+PowerShell with one line:
+
+```powershell
+irm https://raw.githubusercontent.com/Protto2010/QC/main/get.ps1 | iex
+```
+
+Then open a new PowerShell or cmd window and type `qc`. It works in Windows
+PowerShell 5.1 (built in) and PowerShell 7, in Windows Terminal and the old
+console, and from cmd through `qc.cmd`.
+
+What's different on Windows:
+
+- **Commands run in PowerShell.** Add `shell = bash` to a project to run its
+  commands with Git Bash, `shell = wsl` for WSL or `shell = cmd` for cmd.
+  Projects with `host = ...` run on that computer over ssh, as on a Mac.
+  ssh comes with Windows 10 and 11 (Settings > System > Optional features >
+  OpenSSH Client).
+- **Values** work everywhere, also inside 'single quotes'.
+- **Schedules** go into Task Scheduler (in a folder called qc) and run
+  hidden. Cron times work when Task Scheduler can follow them, such as
+  `"0 4 * * *"`, `"*/15 * * * *"` or `"daily 04:00"`.
+- **Secrets** are kept with Windows' own encryption (DPAPI), so only your
+  Windows account can read them.
+- **Notices** (alerts and `@notify`) show as Windows notifications.
+- **Tab completion and `qc save`** come from a small helper that the installer
+  adds to your PowerShell profile. `qc learn` reads your PowerShell history.
+- **Background commands** open in their own small window and write a log.
+- **Templates:** `minecraft-windows`, `windows-service` and `this-pc`, plus the
+  Linux ones for your servers.
+- **Clicks** in the menu work on Mac and Linux. On Windows use numbers, the
+  arrow keys or search.
 
 ## More
 

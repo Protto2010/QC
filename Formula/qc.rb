@@ -5,7 +5,7 @@ class Qc < Formula
   desc "Quick commands: pick a project, pick a numbered command, it runs"
   homepage "https://protto2010.github.io/QC/"
   url "https://github.com/Protto2010/QC.git", branch: "main"
-  version "1.4.0"
+  version "1.5.0"
   head "https://github.com/Protto2010/QC.git", branch: "main"
 
   def install

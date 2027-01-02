@@ -139,6 +139,15 @@ qc history [n] [--json]   qc again   qc status [--json]   qc log
 `qc add` takes a lock on the file, so two AIs adding at once is safe. If
 you edit a .qc file by hand instead, run `qc check` afterwards.
 
+## On Windows
+
+The same project files and commands work in qc for Windows (PowerShell).
+Commands in a project run in PowerShell there unless the project says
+`shell = bash`, `shell = wsl` or `shell = cmd`, or has a `host`. So write a
+project's commands for the computer that runs them: PowerShell for a Windows
+project, bash for a Mac, Linux or `host = ...` project. `qc`, `qc list --json`
+and `qc add` behave the same. From cmd or another program, call `qc.cmd`.
+
 ## Good habits
 
 - Run `qc list --json` first so you don't add a duplicate (qc refuses two
