@@ -230,6 +230,14 @@ out, st = session(["1\r", "Saved from shell\r"], args=("save",), env_extra={"QC_
 listing = q("list", "alpha")
 check("qc save asks for the project and label, then saves", "Saved from shell" in listing, out + listing)
 
+# 26. qc learn lists often-typed commands and saves the ones you pick
+hist = HOME + "/hist"
+with open(hist, "w") as f:
+    f.write(": 1:0;printf RAN-learned-one\n" * 3 + ": 2:0;printf RAN-learned-two\n" * 4)
+out, st = session(["1\r", 0.5, "1\r", "Learned two\r"], args=("learn",), env_extra={"QC_HISTFILE": hist, "HISTFILE": "/dev/null", "HOME": HOME + "/nohome"})
+listing = q("list", "alpha")
+check("qc learn saves the command you pick", "Learned two" in listing and "printf RAN-learned-two" in listing, out + listing)
+
 fails = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(fails)}/{len(results)} passed")
 sys.exit(1 if fails else 0)

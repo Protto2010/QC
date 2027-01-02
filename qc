@@ -8,7 +8,7 @@
 # Needs only bash and the usual tools. Optional: ssh (remote projects),
 # tmux or screen (background runs), python3 (RCON and the MCP server).
 
-QC_VERSION="1.3.0"
+QC_VERSION="1.4.0"
 QC_REPO="${QC_REPO:-Protto2010/QC}"
 QC_HOME="${QC_HOME:-$HOME/.config/qc}"
 QC_PROJECTS="$QC_HOME/projects"
@@ -779,6 +779,8 @@ run_command() {
   [ -n "$cmd" ] && printf '%s%s%s\n' "$C_DIM" "$(printf '%s' "$shown" | sed 's/^/  $ /')" "$C_R" >&2
   start=$SECONDS
   local watch="${C_WATCH[$i]:-$OPT_WATCH}"
+  # Ctrl-C stops the command, not qc, so qc can still save its output and history
+  trap 'RUN_INTERRUPTED=1' INT
   if [ -z "$cmd" ]; then
     RUN_RC=0                      # only runs the commands in @then
   elif [ "${C_BG[$i]}" = 1 ]; then
@@ -799,9 +801,11 @@ run_command() {
     done
     history_add "$RUN_RC"
   fi
+  trap 'tui_end; exit 130' INT
   took=$((SECONDS - start))
   if [ "$RUN_RC" -ne 0 ]; then
-    printf '%s✖ exited with code %s%s\n' "$C_RED" "$RUN_RC" "$C_R" >&2
+    if [ "$RUN_RC" = 130 ] || [ "${RUN_INTERRUPTED:-}" = 1 ]; then printf '%s✖ stopped with Ctrl-C%s\n' "$C_YEL" "$C_R" >&2
+    else printf '%s✖ exited with code %s%s\n' "$C_RED" "$RUN_RC" "$C_R" >&2; fi
   fi
   if [ "${C_BG[$i]}" != 1 ] && [ "${QC_NO_NOTIFY:-}" != 1 ] && [ -z "$watch" ]; then
     if [ "${C_NOTIFY[$i]}" = 1 ] || { [ "$took" -ge "$QC_NOTIFY_AFTER" ] && [ -t 1 ]; }; then
@@ -1882,11 +1886,11 @@ EOF
     if is_number "$sort" && [ "$sort" -ge 1 ] && [ "$sort" -le "$ncol" ]; then sc=$((sort - 1))
     else for ((k = 0; k < ncol; k++)); do [ "$(lc "${H[$k]}")" = "$(lc "$sort")" ] && { sc=$k; break; }; done; fi
     [ "$sc" -ge 0 ] || die "no column called '$sort' to sort by. The columns are: $(IFS=,; echo "${H[*]}")"
-    for r in "${ORDER[@]}"; do cell="${G[$((r * ncol + sc))]}"; [ -z "$cell" ] || is_num_cell "$cell" || numeric=0; done
+    for r in "${ORDER[@]}"; do cell="${G[$((r * ncol + sc))]}"; [ -z "$cell" ] || to_num "$cell" || numeric=0; done
     keyed=""
     for r in "${ORDER[@]}"; do
       cell="${G[$((r * ncol + sc))]}"
-      if [ "$numeric" = 1 ]; then cell="${cell//,/}"; cell="${cell%\%}"; [ -z "$cell" ] && cell=0; fi
+      if [ "$numeric" = 1 ]; then if [ -z "$cell" ]; then cell=0; else to_num "$cell"; cell="$NUMV"; fi; fi
       keyed="$keyed$cell$TAB$r$NL"
     done
     ORDER=()
@@ -1993,7 +1997,7 @@ EOF
         for r in "${ORDER[@]}"; do
           [ "$r" = "$TOTAL_ROW" ] && continue
           cell="${G[$((r * ncol + TCOL))]}"; case "$cell" in *%) bb=1 ;; esac
-          to_num "$cell" && BMAX[$k]="$(awk -v a="${BMAX[$k]}" -v b="$NUM" 'BEGIN { print (b > a) ? b : a }' 2>/dev/null || echo "${BMAX[$k]}")"
+          to_num "$cell" && BMAX[$k]="$(awk -v a="${BMAX[$k]}" -v b="$NUMV" 'BEGIN { print (b > a) ? b : a }' 2>/dev/null || echo "${BMAX[$k]}")"
         done
         [ "$bb" = 1 ] && BMAX[$k]=100
         W[$k]=$((W[k] + 11))
@@ -2068,7 +2072,7 @@ EOF
       if [ "${NUM[$k]}" = 1 ] && [ "$b" != 1 ]; then v="$pad$v"; else v="$v$pad"; fi
       if [ "${BARC[$k]}" = 1 ]; then
         if [ "$b" = 1 ] || [ "$row" = "$TOTAL_ROW" ] || ! to_num "$raw"; then v="$v           "
-        else bar_of "$NUM" "${BMAX[$k]}" 10; v="$v ${paint:-$C_CYN}$BAR$C_R"; fi
+        else bar_of "$NUMV" "${BMAX[$k]}" 10; v="$v ${paint:-$C_CYN}$BAR$C_R"; fi
       fi
       if [ "$style" = plain ]; then o="$o$v  "; else o="$o $v $vt"; fi
       k=$((k + 1))
@@ -2231,7 +2235,7 @@ EOF
 }
 
 # ---- tables: numbers with units, and rules like cpu>80
-to_num() {  # to_num "12.5%" / "2.1G" / "1,024" -> NUM (plain number), 1 if not a number
+to_num() {  # to_num "12.5%" / "2.1G" / "1,024" -> NUMV (plain number), 1 if not a number
   local v="$1" m="" u
   v="${v//,/}"; trim "$v"; v="$TRIMMED"; v="${v%\%}"
   u="${v##*[0-9.]}"; v="${v%"$u"}"
@@ -2244,7 +2248,7 @@ to_num() {  # to_num "12.5%" / "2.1G" / "1,024" -> NUM (plain number), 1 if not 
     t|tb|tib) m="*1099511627776" ;;
     *) return 1 ;;
   esac
-  NUM="$v$m"
+  if [ -n "$m" ]; then NUMV="$(awk "BEGIN { printf \"%.0f\", $v$m }")"; else NUMV="$v"; fi
 }
 
 rule_parse() {  # rule_parse "cpu>=80" -> R_COL R_OP R_VAL
@@ -2260,7 +2264,7 @@ rule_parse() {  # rule_parse "cpu>=80" -> R_COL R_OP R_VAL
 rule_test() {  # rule_test "cell" op "value": true if the cell passes
   local a="$1" op="$2" b="$3" na nb
   if [ "$op" = "~" ]; then case "$(lc "$a")" in *"$(lc "$b")"*) return 0 ;; esac; return 1; fi
-  if to_num "$a"; then na="$NUM"; if to_num "$b"; then nb="$NUM"
+  if to_num "$a"; then na="$NUMV"; if to_num "$b"; then nb="$NUMV"
     awk "BEGIN { exit !(($na) $([ "$op" = "=" ] && echo "==" || echo "$op") ($nb)) }"; return $?
   fi; fi
   case "$op" in

@@ -1,5 +1,14 @@
 # What changed in qc
 
+## 1.4.0
+- `qc save` keeps the command you just ran. It asks only which project and a label, and offers to ask first for commands that stop or delete things.
+- `qc learn` finds commands you type often in your zsh, bash or fish history and offers to save them. It skips ones that look like they hold a password or token.
+- Project files now say `format = 1`, and qc warns about files written for a newer qc.
+- Faster: running a command takes about a quarter of the time, and `qc list` a fifth, with many projects.
+- Ctrl-C stops the running command but not qc, so its output and history are still saved.
+- Fixed: table bars and sorting with units like 2G and 512M.
+- A full guide on the website.
+
 ## 1.3.0
 - Tables: `--where` keeps matching rows, `--warn` and `--good` colour cells, `--bars` draws small bars, `--total` adds a totals row, `--save` and `--copy`.
 - `qc -w 2 <project> <n>` (or `@watch 2`) runs a command again and again and redraws it.

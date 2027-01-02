@@ -63,8 +63,8 @@ for r in range(ROUNDS):
             problem = "hung"
         elif rc not in (0, 1, 3, 7, 124) and not (args == ["p0", "1"]):
             problem = "exit code %s" % rc
-        elif "syntax error" in err or "unbound variable" in err or "bad substitution" in err or "command not found" in err and "p0" not in " ".join(args):
-            problem = "shell error: " + err.strip().splitlines()[-1][:200]
+        elif QC + ": line" in err:   # an error inside qc itself (not in the fuzzed command it ran)
+            problem = "qc error: " + [l for l in err.splitlines() if QC + ": line" in l][0][:200]
         elif want_json:
             try:
                 json.loads(out)

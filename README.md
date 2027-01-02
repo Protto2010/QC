@@ -83,6 +83,18 @@ with `qc update` (or `brew upgrade qc`).
 After a command finishes, qc exits. Put `stay = yes` in a project file (or
 set `QC_STAY=1`) to come back to the menu instead.
 
+## Saving commands
+
+```
+docker compose logs -f --tail=100 web
+qc save          # asks which project and a label, then it's saved
+qc learn         # shows commands you type often that aren't saved yet
+```
+
+`qc save` takes the command you just ran. If it stops or deletes something,
+qc offers to ask before it runs. `qc learn` reads your shell history and
+saves the ones you pick. It skips anything that looks like a password or token.
+
 ## Projects
 
 ```

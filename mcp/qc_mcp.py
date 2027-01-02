@@ -169,7 +169,7 @@ def main():
             send({"jsonrpc": "2.0", "id": rid, "result": {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "qc", "version": "1.3.0"},
+                "serverInfo": {"name": "qc", "version": "1.4.0"},
                 "instructions": "qc saves terminal commands by number. Use qc_list, then qc_run with a number instead of typing long commands. Save commands the user will repeat with qc_add."}})
         elif method == "ping":
             send({"jsonrpc": "2.0", "id": rid, "result": {}})

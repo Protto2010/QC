@@ -20,7 +20,7 @@ T 'values from the command line and defaults' 'hello Demir from Istanbul' { Q sr
 T 'asks-first command needs -y' 'boom' { Q -y srv danger }
 T 'show prints the command' '(Get-Location).Path' { Q show srv 1 }
 T 'list --json is valid' 'Where' { (Q list srv -json | ConvertFrom-Json).commands[0].label }
-T 'version' 'qc 1.3.0 (Windows)' { Q version }
+T 'version' 'qc 1.4.0 (Windows)' { Q version }
 Remove-Item -Recurse -Force $tmp
 Write-Host "`n$pass passed, $fail failed"
 if ($fail -gt 0) { exit 1 }

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Fake curl for tests: serves files from $QC_FAKE_WEB, named after the last
+# two parts of the address (raw.githubusercontent.com/<repo>/main/qc -> main_qc).
+out=""; url=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) shift; out="$1" ;;
+    -m|--max-time) shift ;;
+    -*) ;;
+    *) url="$1" ;;
+  esac
+  shift
+done
+[ -n "${QC_FAKE_WEB:-}" ] || { echo "fake curl: no QC_FAKE_WEB" >&2; exit 7; }
+name="$(printf '%s' "$url" | awk -F/ '{ print $(NF-1) "_" $NF }')"
+f="$QC_FAKE_WEB/$name"
+[ -f "$f" ] || { echo "fake curl: 404 $url" >&2; exit 22; }
+if [ -n "$out" ]; then cp "$f" "$out"; else cat "$f"; fi

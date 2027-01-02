@@ -18,6 +18,8 @@ qc note <project> "fact"         # leave a note for the next person or AI
 some-command | qc table          # draw any CSV, tabs, | rows, JSON or columns as a table
 qc add <project> "Label" "cmd" --by "<your name>"   # save a new command
 qc import --by "<your name>" <folder>   # save package.json/Makefile/compose... commands
+qc save <project> "Label" -- <command>  # same as qc add, command after --
+qc learn --json                  # commands the user types often that aren't saved yet
 ```
 
 If your app supports MCP, `qc mcp` is an MCP server (stdio) with the tools
@@ -38,6 +40,8 @@ Example for Claude Desktop or Claude Code: `{"command": "qc", "args": ["mcp"]}`.
 - History, favorites and the change log are in `~/.local/state/qc/`.
 
 ## File format
+
+New files start with `format = 1`. qc warns when a file says a higher number.
 
 ```
 # Lines starting with # are comments.

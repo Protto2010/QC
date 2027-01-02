@@ -303,6 +303,7 @@ cat >> "$QC_HOME/projects/srv.qc" <<'EOF'
 echo done
 EOF
 QC_NO_NOTIFY= DISPLAY=:0 q srv "alert option" >/dev/null 2>&1
+sleep 1   # the notice is sent in the background
 t "@notify sends a desktop notification" "1" sh -c "grep -c 'Alert option finished' '$QC_FAKE_NOTIFY_LOG'"
 
 # ---------------------------------------------------------------- schedules (29)
@@ -634,6 +635,21 @@ has "a file for a newer qc is flagged" "for a newer qc" q future 1
 rm -f "$QC_HOME/projects/future.qc"
 t "the shell hooks parse" "0" sh -c "$B '$QC' completion bash | bash -n && echo 0"
 
+# ---------------------------------------------------------------- updates (fake GitHub)
+export QC_FAKE_WEB="$T/web"; mkdir -p "$QC_FAKE_WEB"
+sed 's/^QC_VERSION=.*/QC_VERSION="9.0.0"/' "$QC" > "$QC_FAKE_WEB/main_qc"
+printf '## 9.0.0\n- big new thing\n## 1.0.0\n- first\n' > "$QC_FAKE_WEB/main_CHANGELOG.md"
+printf '#!/bin/sh\necho "installer ran with: $*"\n' > "$QC_FAKE_WEB/main_get.sh"
+has "qc update --check sees a newer version" "qc 9.0.0 is out" q update --check
+has "qc update --check shows what changed" "big new thing" q update --check
+has "qc update runs the installer" "installer ran with: --no-path" q -y update
+sed 's/^QC_VERSION=.*/QC_VERSION="1.0.0"/' "$QC" > "$QC_FAKE_WEB/main_qc"
+has "qc update says when you have the newest" "You have the newest qc" q update --check
+t "qc update explains when GitHub can't be reached" "1" sh -c "QC_FAKE_WEB=/nonexistent $B '$QC' update --check >/dev/null 2>&1; echo \$?"
+cp "$T/shared.qc" "$QC_FAKE_WEB/files_shared.qc" 2>/dev/null
+has "qc get reads a link too" "added project 'fromweb'" q get -y --trust "https://example.com/files/shared.qc" fromweb
+rm -f "$QC_HOME/projects/fromweb.qc"
+
 # ---------------------------------------------------------------- MCP server (20)
 if command -v python3 >/dev/null 2>&1; then
   mcp_out="$(printf '%s\n' \
@@ -669,7 +685,7 @@ fi
 # ---------------------------------------------------------------- doctor, help, version
 has "doctor runs" "tools:" q doctor
 has "help mentions dry run" "dry run" q help
-t "version" "qc 1.3.0" q --version
+t "version" "qc 1.4.0" q --version
 
 echo; echo "$pass passed, $fail failed"
 rm -rf "$T"

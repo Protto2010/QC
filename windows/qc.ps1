@@ -19,7 +19,7 @@
 #>
 $Rest = @($args)
 
-$QcVersion = '1.3.0'
+$QcVersion = '1.4.0'
 $QcHome = if ($env:QC_HOME) { $env:QC_HOME } else { Join-Path $HOME '.config\qc' }
 $QcProjects = Join-Path $QcHome 'projects'
 $Yes = $false; $DryRun = $false; $Json = $false; $Ask = $false

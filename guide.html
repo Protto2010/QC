@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qc guide · quick commands</title>
+<meta name="description" content="How to use qc: saving commands, project files, tables, dashboards, other computers, AI helpers and safety.">
+<style>
+  :root {
+    --paper: #f3efe6;
+    --ink: #1d1b18;
+    --muted: #6b655c;
+    --line: #d8d1c3;
+    --term: #16181b;
+    --term-ink: #e8e3d8;
+    --term-dim: #8a8478;
+    --accent: #d9622b;
+    --accent-ink: #fff7f0;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #1b1a18; --ink: #ece7dc; --muted: #a39c90; --line: #34312c; --term: #0f1012; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--sans); }
+  main { max-width: 860px; margin: 0 auto; padding: 56px 22px 80px; }
+  a { color: var(--accent); }
+  code, pre { font-family: var(--mono); font-size: 0.92em; }
+  :not(pre) > code { background: color-mix(in srgb, var(--line) 60%, transparent); padding: 1px 6px; border-radius: 4px; }
+
+  header { display: grid; grid-template-columns: 1fr; gap: 28px; }
+  .mark { font: 700 15px var(--mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .mark b { color: var(--accent); }
+  h1 { font: 700 clamp(40px, 8vw, 68px)/1.02 var(--sans); letter-spacing: -0.03em; margin: 6px 0 14px; }
+  h1 span { font-family: var(--mono); font-weight: 600; letter-spacing: -0.04em; }
+  .lede { font-size: 20px; color: var(--muted); max-width: 34em; margin: 0; }
+
+  .term { background: var(--term); color: var(--term-ink); border-radius: 12px; padding: 18px 20px 20px;
+          font: 14.5px/1.55 var(--mono); box-shadow: 0 1px 0 var(--line), 0 20px 50px -28px rgba(0,0,0,.55); overflow-x: auto; }
+  .term .dots { display: flex; gap: 7px; margin-bottom: 14px; }
+  .term .dots i { width: 11px; height: 11px; border-radius: 50%; background: #3a3d42; display: block; }
+  .term .t { color: var(--accent); font-weight: 700; }
+  .term .dim { color: var(--term-dim); }
+  .term .row { display: block; white-space: pre; padding: 0 6px; margin: 0 -6px; border-radius: 3px; }
+  .term .sel { background: var(--term-ink); color: var(--term); }
+  .term .out { color: #9fd18b; }
+  .term .sect, .term .note { color: #7fb7c9; }
+  .feat { display: grid; gap: 18px 26px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .feat h4 { margin: 0 0 6px; font-size: 16px; }
+  .feat ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15.5px; }
+  .feat li { margin: 2px 0; }
+  .feat li b { color: var(--ink); font-weight: 600; }
+
+  section { margin-top: 64px; }
+  h2 { font: 700 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+  h3 { font-size: 24px; letter-spacing: -0.01em; margin: 0 0 14px; line-height: 1.25; }
+  p { margin: 0 0 14px; }
+
+  .install { position: relative; }
+  .install pre { background: var(--term); color: var(--term-ink); border-radius: 10px; padding: 44px 18px 16px; margin: 0; overflow-x: auto; line-height: 1.7; }
+  .install pre .p { color: var(--term-dim); user-select: none; }
+  .copy { position: absolute; top: 10px; right: 10px; font: 600 12px var(--sans); border: 0; border-radius: 6px;
+          padding: 6px 10px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); counter-reset: s; }
+  .steps li { border-top: 2px solid var(--ink); padding-top: 12px; counter-increment: s; }
+  .steps li::before { content: counter(s); font: 700 30px var(--mono); color: var(--accent); display: block; line-height: 1; margin-bottom: 8px; }
+
+  .split { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .split { grid-template-columns: 1fr 1fr; align-items: start; } }
+  pre.file { background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0; overflow-x: auto; line-height: 1.6; }
+  pre.file .c { color: var(--muted); }
+  pre.file .h { color: var(--accent); font-weight: 700; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  td { border-top: 1px solid var(--line); padding: 9px 10px 9px 0; vertical-align: top; }
+  td:first-child { white-space: nowrap; width: 1%; padding-right: 22px; }
+
+  footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+  .toc { font-size: 15px; color: var(--muted); line-height: 2; }
+  ul { padding-left: 20px; } li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="mark"><b>&gt;_</b> <a href="./" style="color:inherit;text-decoration:none">qc</a> · guide</div>
+      <h1><span>qc</span> guide</h1>
+      <p class="lede">Everything qc can do, in the order you'll probably need it. Each part starts with the one command that matters most.</p>
+    </div>
+    <nav class="toc">
+      <a href="#start">Getting started</a> · <a href="#save">Saving commands</a> · <a href="#files">Project files</a> ·
+      <a href="#run">Running</a> · <a href="#tables">Tables</a> · <a href="#watch">Watching servers</a> ·
+      <a href="#hosts">Other computers</a> · <a href="#ai">AI helpers</a> · <a href="#safety">Safety</a> ·
+      <a href="#windows">Windows</a> · <a href="#help">When something's wrong</a>
+    </nav>
+  </header>
+
+  <section id="start">
+    <h2>Getting started</h2>
+    <h3>Install, then type qc</h3>
+<pre class="file">curl -fsSL https://raw.githubusercontent.com/Protto2010/QC/main/get.sh | bash</pre>
+    <p style="margin-top:14px">Open a new terminal and type <code>qc</code>. Pick a project by typing its number or clicking it, then pick a command the same way. With fewer than 10 items, the number runs at once. Later, <code>qc update</code> gets new versions, and the menu tells you when one is out.</p>
+    <p>Skip the menus with <code>qc skybound 1</code>, or name the command: <code>qc skybound restart</code>.</p>
+  </section>
+
+  <section id="save">
+    <h2>Saving commands</h2>
+    <h3>Run it once, then type qc save</h3>
+<pre class="file">docker compose logs -f --tail=100 web
+qc save                    <span class="c"># asks which project and a label, nothing else</span>
+qc learn                   <span class="c"># commands you type often that aren't saved yet</span>
+qc add skybound "Restart" "systemctl restart skybound"</pre>
+    <p style="margin-top:14px"><code>qc save</code> takes the command you just ran. If it stops or deletes something, qc offers to ask before it runs. <code>qc learn</code> reads your zsh, bash or fish history, shows the commands you type most, and saves the ones you pick. It skips anything that looks like it holds a password or token.</p>
+    <p><code>qc import ~/code/app</code> saves the commands in a folder's package.json, Makefile, compose file, justfile, Cargo.toml or go.mod.</p>
+  </section>
+
+  <section id="files">
+    <h2>Project files</h2>
+    <h3>One plain text file per project</h3>
+    <p>Projects live in <code>~/.config/qc/projects/</code>. Settings come first, then a <code>[Label]</code> line for each command with the command under it. Options go right under the label.</p>
+<pre class="file">format = 1
+title = Skybound server
+dir = ~/servers/skybound
+host = pc                          <span class="c"># run on another computer</span>
+status = nc -z 127.0.0.1 25565     <span class="c"># green dot when this works</span>
+backups = backups/*.tar.gz
+metric players = ./players.sh
+
+<span class="h">[== Server ==]</span>
+
+<span class="h">[Start server]</span>
+@background
+@key s
+./run.sh nogui
+
+<span class="h">[Restart with backup]</span>
+@then Back up the world, Start server
+
+<span class="h">[!Stop server]</span>
+@rcon
+stop</pre>
+    <table style="margin-top:18px">
+      <tr><td><code>title</code> <code>dir</code> <code>description</code></td><td>What the menu shows, and the folder commands run in.</td></tr>
+      <tr><td><code>host</code> <code>hosts</code> <code>ssh</code></td><td>Run over SSH on one computer, or on several at once. <code>ssh</code> adds options like <code>-p 2222</code>.</td></tr>
+      <tr><td><code>env NAME = value</code> <code>envfile</code> <code>shell</code></td><td>Settings for the commands, and the shell that runs them (bash unless you say).</td></tr>
+      <tr><td><code>status</code> <code>metric</code> <code>backups</code> <code>backup_days</code></td><td>Status lights, small charts and backup warnings. See <a href="#watch">Watching servers</a>.</td></tr>
+      <tr><td><code>stay = yes</code></td><td>Go back to the menu after a command instead of leaving.</td></tr>
+      <tr><td><code>[== Name ==]</code></td><td>A section heading. Numbers run straight through sections.</td></tr>
+      <tr><td><code>[!Label]</code> or <code>@ask</code></td><td>qc asks "Run it?" first. Use it for anything that stops or deletes.</td></tr>
+      <tr><td><code>@desc</code> <code>@key r</code> <code>@dir</code></td><td>A note in the menu, its own letter, a folder for just this command.</td></tr>
+      <tr><td><code>@background</code> <code>@notify</code> <code>@log</code></td><td>Keep it running in tmux, send a notice when done, colour errors and warnings.</td></tr>
+      <tr><td><code>@table</code> <code>@watch 2</code> <code>@dash</code></td><td>Show the output as a table, redraw it, show it on the dashboard.</td></tr>
+      <tr><td><code>@then a, b</code> <code>@timeout 5m</code> <code>@retry 2</code></td><td>Run other commands after it, a time limit, try again when it fails.</td></tr>
+      <tr><td><code>@rcon</code></td><td>Each line is a Minecraft console command, sent over RCON.</td></tr>
+      <tr><td><code>{{name}}</code> <code>{{name:default}}</code></td><td>A value qc asks for each time, or that you pass as <code>name=value</code>.</td></tr>
+      <tr><td><code>{{name:pick:command}}</code></td><td>Pick the value from the lines a command prints, like VMs from <code>qm list</code>.</td></tr>
+      <tr><td><code>{{secret:name}}</code></td><td>A password saved with <code>qc secret set name</code>.</td></tr>
+    </table>
+    <p style="margin-top:14px"><code>qc check</code> finds mistakes in every project file. <code>qc templates</code> lists ready-made projects for Minecraft, Docker, systemd, Proxmox and Node.</p>
+  </section>
+
+  <section id="run">
+    <h2>Running</h2>
+    <h3>Numbers, names, and a few extras</h3>
+    <table>
+      <tr><td><code>qc skybound 1</code></td><td>Run command 1. A label or the start of one works too.</td></tr>
+      <tr><td><code>qc -n skybound 1</code></td><td>Dry run: print exactly what would run, and run nothing.</td></tr>
+      <tr><td><code>qc skybound logs -- --since 1h</code></td><td>Pass extra words on to the command.</td></tr>
+      <tr><td><code>qc again</code> · <code>qc last</code></td><td>Run the last command again · show what it printed, without running it.</td></tr>
+      <tr><td><code>qc history</code> · <code>qc recent</code></td><td>What ran lately · favorites and recent commands.</td></tr>
+      <tr><td>menu keys</td><td>Number or click to run, <code>/</code> search, <code>*</code> favorite, <code>t</code> table view, <code>a</code> add, <code>e</code> edit, <code>b</code> back, <code>q</code> quit.</td></tr>
+    </table>
+  </section>
+
+  <section id="tables">
+    <h2>Tables</h2>
+    <h3>Any list becomes a table</h3>
+<pre class="file">docker stats --no-stream | qc table --sort "CPU %" -r --warn "CPU %>80" --bars "CPU %"
+qc -t pelican 3            <span class="c"># this run as a table</span>
+qc -w 2 -t pelican 3       <span class="c"># redrawn every 2 seconds</span></pre>
+    <p style="margin-top:14px">qc reads CSV, tabs, rows split with <code>|</code>, Markdown tables, JSON and column output like <code>docker ps</code>. Options: <code>--sort</code> and <code>-r</code>, <code>--cols a,b</code>, <code>--where "cpu>50"</code>, <code>--warn</code> and <code>--good</code> (colours), <code>--bars</code>, <code>--total</code>, <code>--save file.csv</code>, <code>--copy</code>, <code>--out csv|tsv|md|json</code>. Numbers with units like 2.1G and 512M compare the right way.</p>
+  </section>
+
+  <section id="watch">
+    <h2>Watching servers</h2>
+    <h3>qc dash shows it all on one screen</h3>
+    <table>
+      <tr><td><code>qc dash</code> · <code>qc dash skybound</code></td><td>Every project's status, backups and charts · one project with its <code>@dash</code> tables.</td></tr>
+      <tr><td><code>qc status</code> · <code>qc uptime</code></td><td>Which servers are up · how long each has been up or down.</td></tr>
+      <tr><td><code>qc alerts on</code></td><td>Check every 5 minutes and send a notice when a server goes down or comes back.</td></tr>
+      <tr><td><code>qc sample</code> · <code>qc chart</code></td><td>Record each <code>metric</code> · draw the last 30 as a small chart. <code>qc schedule sample "*/5 * * * *"</code> records them for you.</td></tr>
+      <tr><td><code>qc backups</code></td><td>How old each project's newest backup is, and a warning when it's too old.</td></tr>
+      <tr><td><code>qc schedule skybound 4 "0 4 * * *"</code></td><td>Run command 4 every day at 04:00. <code>qc schedule list</code>, <code>qc unschedule 1</code>.</td></tr>
+    </table>
+  </section>
+
+  <section id="hosts">
+    <h2>Other computers</h2>
+    <h3>Save a host once, use its name everywhere</h3>
+<pre class="file">qc hosts add pc demir@192.168.1.20 -p 2222
+qc ping                                  <span class="c"># which hosts answer</span>
+qc push skybound world.zip backups/      <span class="c"># into the project's folder there</span>
+qc pull skybound logs/latest.log .</pre>
+    <p style="margin-top:14px">Then write <code>host = pc</code> in a project. <code>hosts = pc, mcclaude</code> runs each command on both at once, and with <code>@table</code> you get one table with a host column. <code>qc sync init &lt;git address&gt;</code> keeps your projects the same on every computer.</p>
+  </section>
+
+  <section id="ai">
+    <h2>AI helpers</h2>
+    <h3>Save a command once, and no AI has to type it again</h3>
+    <p><code>qc guide</code> prints a guide written for AI assistants. They use <code>qc list --json</code>, run commands by number, add new ones with <code>--by &lt;name&gt;</code>, read <code>qc last</code> instead of running things again, and leave notes with <code>qc note</code>. Apps that support MCP can use qc directly:</p>
+<pre class="file">{ "mcpServers": { "qc": { "command": "qc", "args": ["mcp"] } } }</pre>
+    <p style="margin-top:14px">Commands marked with <code>!</code> still need your yes. <code>qc log</code> shows which AI added what.</p>
+  </section>
+
+  <section id="safety">
+    <h2>Safety</h2>
+    <h3>qc asks before anything surprising</h3>
+    <ul>
+      <li>A <code>.qc</code> file in a folder you downloaded is shown to you before any of it runs. <code>qc trust</code> accepts it, and qc asks again if it changes.</li>
+      <li><code>qc undo</code> puts a project file back as it was before the last change.</li>
+      <li>Passwords go in the Keychain (or secret-tool or pass on Linux) with <code>qc secret set</code>, never in the files. They never show in dry runs or history.</li>
+      <li><code>qc share</code> warns you if a file looks like it holds a password. <code>qc get</code> shows you a project before it's added.</li>
+    </ul>
+  </section>
+
+  <section id="windows">
+    <h2>Windows</h2>
+    <h3>A smaller qc for PowerShell</h3>
+    <p><code>windows/qc.ps1</code> reads the same project files and has the menu, running by number, values, list, show, new and add. Install it with <code>powershell -ExecutionPolicy Bypass -File windows\install.ps1</code>. With WSL, the full qc works as on Linux.</p>
+  </section>
+
+  <section id="help">
+    <h2>When something's wrong</h2>
+    <h3>qc doctor says what qc can use on this computer</h3>
+    <ul>
+      <li><strong>Clicks don't work:</strong> inside tmux, add <code>set -g mouse on</code> to <code>~/.tmux.conf</code>. Typing the number always works.</li>
+      <li><strong>Labels don't line up:</strong> your terminal isn't using UTF-8. <code>qc doctor</code> says so.</li>
+      <li><strong>A project shows a warning:</strong> run <code>qc check</code>. It names the line.</li>
+      <li><strong>qc save picks an old command:</strong> reinstall qc, so your shell passes qc the command you just ran.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>qc · <a href="./">home</a> · <a href="https://github.com/Protto2010/QC/blob/main/CHANGELOG.md">what changed</a></span>
+    <a href="https://github.com/Protto2010/QC">Source on GitHub</a>
+  </footer>
+</main>
+</body>
+</html>
