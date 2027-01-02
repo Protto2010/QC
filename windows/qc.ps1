@@ -1420,9 +1420,9 @@ function Show-Table {
     if ($md) { $l = $t.Trim('|'); if (-not ($l -replace '[ :|-]', '')) { continue } }
     if ($sep -eq ',') { $cells = Split-Csv $l }
     elseif ($sep -eq 'cuts') { $cells = Split-Cuts $l $cuts }
-    elseif ($sep -eq ' ') { $cells = [Collections.Generic.List[string]]@($t -split '\s+') }
-    elseif ($sep -eq '  ') { $cells = [Collections.Generic.List[string]]@($t -split '\s{2,}' | ForEach-Object { $_.Trim() }) }
-    else { $cells = [Collections.Generic.List[string]]@($l.Split([string[]]@($sep), [StringSplitOptions]::None) | ForEach-Object { $_.Trim() }) }
+    elseif ($sep -eq ' ') { $cells = New-Object Collections.Generic.List[string]; foreach ($x in ($t -split '\s+')) { $cells.Add([string]$x) } }
+    elseif ($sep -eq '  ') { $cells = New-Object Collections.Generic.List[string]; foreach ($x in ($t -split '\s{2,}')) { $cells.Add(([string]$x).Trim()) } }
+    else { $cells = New-Object Collections.Generic.List[string]; foreach ($x in $l.Split([string[]]@($sep), [StringSplitOptions]::None)) { $cells.Add(([string]$x).Trim()) } }
     if ($cells.Count -gt $ncol) { $ncol = $cells.Count }
     $RowsR.Add(@($cells | ForEach-Object { ([string]$_) -replace "[`t$US]", ' ' }))
   }
@@ -1440,7 +1440,9 @@ function Show-Table {
   foreach ($wr in $whereR) {
     $rp = Rule-Parse $wr; if (-not $rp) { Die "'$wr' isn't a rule. Write it like cpu>80, status=up or name~sky" }
     $tc = & $colOf $rp.Col; if ($tc -lt 0) { Die "no column called '$($rp.Col)'. The columns are: $allCols" }
-    $order = [Collections.Generic.List[int]]@($order | Where-Object { Rule-Test $G[$_, $tc] $rp.Op $rp.Val })
+    $keep = New-Object Collections.Generic.List[int]
+    foreach ($r in $order) { if (Rule-Test $G[$r, $tc] $rp.Op $rp.Val) { $keep.Add([int]$r) } }
+    $order = $keep
   }
   $CI = @()
   if ($cols) { foreach ($w in ($cols -split ',')) { $k = & $colOf $w.Trim(); if ($k -lt 0) { Die "no column called '$($w.Trim())'. The columns are: $allCols" }; $CI += $k } }
@@ -1453,8 +1455,9 @@ function Show-Table {
     $keyed = @($order | ForEach-Object { $v = $G[$_, $sc]; [pscustomobject]@{ R = $_; K = $(if ($numeric) { if ($v) { To-Num $v } else { [double]0 } } else { $v.ToLowerInvariant() }) } })
     # sort by the key, and by position for equal keys, so equal rows keep their order
     $sorted = @($keyed | Sort-Object -Property @{ Expression = 'K'; Descending = $rev }, @{ Expression = 'R'; Descending = $false })
-    $order = [Collections.Generic.List[int]]@($sorted | ForEach-Object { $_.R })
-  } elseif ($rev) { $tmp = @($order); [array]::Reverse($tmp); $order = [Collections.Generic.List[int]]$tmp }
+    $order = New-Object Collections.Generic.List[int]
+    foreach ($x in $sorted) { $order.Add([int]$x.R) }
+  } elseif ($rev) { $order.Reverse() }
 
   $totalRow = -1
   if ($totals -and $order.Count -gt 0) {
@@ -3333,8 +3336,11 @@ function qc {
     `$c = `$ast.FindAll({ `$args[0] -is [System.Management.Automation.Language.CommandAst] -and `$args[0].GetCommandName() -eq 'qc' }, `$true) | Where-Object { `$_.Extent.StartColumnNumber -eq `$col } | Select-Object -First 1
     if (`$c) { `$el = @(`$c.CommandElements); for (`$i = 1; `$i -lt `$el.Count; `$i++) { if (`$el[`$i].Extent.Text -eq '--') { `$env:QC_DD = [string](`$el.Count - `$i - 1); break } } }
   } catch { }
+  # The words go to qc in QC_ARGV, exactly as typed: Windows PowerShell 5.1 would pass
+  # a " inside a word, or an empty word, to a program wrongly
+  `$env:QC_ARGV = 'v1:' + `$args.Count + ':' + ((@(`$args) | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]`$_)) }) -join ',')
   # qc runs as its own program, so its output can be piped (qc list --json | ConvertFrom-Json)
-  try { & '$PsExe' -NoProfile -NoLogo -ExecutionPolicy Bypass -File '$QcSelf' @args } finally { Remove-Item env:QC_LAST_CMD, env:QC_DD -ErrorAction SilentlyContinue }
+  try { & '$PsExe' -NoProfile -NoLogo -ExecutionPolicy Bypass -File '$QcSelf' } finally { Remove-Item env:QC_LAST_CMD, env:QC_DD, env:QC_ARGV -ErrorAction SilentlyContinue }
 }
 Register-ArgumentCompleter -Native -CommandName qc, qc.cmd, qc.ps1 -ScriptBlock {
   param(`$word, `$ast, `$cursor)
@@ -3471,6 +3477,11 @@ $OptKey = ''; $OptThen = ''; $OptRetry = ''; $OptLog = $false; $OptDash = $false
 $Words = New-Object Collections.Generic.List[string]; $DDAt = -1; $Extra = @()
 # PowerShell drops a bare "--"; the qc function in your profile says how many words came after it
 $argList = @($Rest | ForEach-Object { [string]$_ })
+if ($env:QC_ARGV -match '^v1:(\d+):(.*)$' -and $argList.Count -eq 0) {   # words from the qc helper, exactly as typed
+  $n = [int]$Matches[1]; $parts = $Matches[2].Split(',')
+  $argList = @(for ($k = 0; $k -lt $n; $k++) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[$k])) })
+}
+Remove-Item env:QC_ARGV -ErrorAction SilentlyContinue
 if ($env:QC_DD -match '^\d+$' -and $argList -notcontains '--' -and $argList -notcontains '---') {
   $k = $argList.Count - [int]$env:QC_DD
   if ($k -ge 0 -and $k -le $argList.Count) { $argList = @($argList | Select-Object -First $k) + @('--') + @($argList | Select-Object -Skip $k) }

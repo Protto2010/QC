@@ -21,8 +21,13 @@ function Q {   # run qc as its own program, like the qc command does -> stdout; 
   $errf = Join-Path $tmp 'stderr.txt'
   $in = $script:Stdin; $script:Stdin = $null
   $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 turns a program's stderr into errors
-  if ($null -ne $in) { $out = $in | & $ps -NoProfile -ExecutionPolicy Bypass -File $qc @args 2>$errf }
-  else { $out = & $ps -NoProfile -ExecutionPolicy Bypass -File $qc @args 2>$errf }
+  # the words go in QC_ARGV, as the qc helper in the PowerShell profile sends them
+  # (Windows PowerShell 5.1 would change a " inside a word on the command line)
+  $env:QC_ARGV = 'v1:' + $args.Count + ':' + ((@($args) | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_)) }) -join ',')
+  try {
+    if ($null -ne $in) { $out = $in | & $ps -NoProfile -ExecutionPolicy Bypass -File $qc 2>$errf }
+    else { $out = & $ps -NoProfile -ExecutionPolicy Bypass -File $qc 2>$errf }
+  } finally { Remove-Item env:QC_ARGV -ErrorAction SilentlyContinue }
   $script:Rc = $LASTEXITCODE
   $script:Err = if (Test-Path $errf) { [IO.File]::ReadAllText($errf) } else { '' }
   return (($out | Out-String) -replace "`r", '').TrimEnd()
@@ -40,12 +45,14 @@ function ReadShared([string]$f) {   # read a file another program still has open
   if (-not (Test-Path -LiteralPath $f)) { return '' }
   $fs = [IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); try { return (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Close() }
 }
+function JL([string]$s) { $o = ConvertFrom-Json $s; return ,@($o) }   # a JSON list (Windows PowerShell 5.1 keeps it as one item)
 function PF([string]$slug) { return (Join-Path (Join-Path $env:QC_HOME 'projects') "$slug.qc") }
 function Put([string]$slug, [string]$text) { $d = Split-Path -Parent (PF $slug); if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }; [IO.File]::WriteAllText((PF $slug), $text.Replace("`r", '')) }
 $V = [string][char]0x2502   # the table's | line
 
 # ---------------------------------------------------------------- basics
 T 'version' { (Run version) -match '^qc \d+\.\d+\.\d+ \(Windows\)$' }
+T 'words on the command line work too' { $o = (& $ps -NoProfile -ExecutionPolicy Bypass -File $qc version 2>$null | Out-String).Trim(); $o -match '^qc \d' }
 T 'help lists the commands' { Has (Run help) 'qc schedule <project>' }
 T 'no projects: list says how to start' { Has (Run list) 'No projects yet' }
 [void](Run new srv 'My server' $work)
@@ -86,7 +93,7 @@ T 'an unknown command number is a clear error' { [void](Run srv 99); $Rc -ne 0 -
 
 # ---------------------------------------------------------------- history, again, last, fav, rm, undo, log
 T 'history lists runs with results' { $o = Run history; (Has $o 'srv > Where') -and (Has $o '(code 3)') }
-T 'history --json' { $j = @((Run history 5 --json) | ConvertFrom-Json); $j.Count -eq 5 -and $j[0].project -eq 'srv' }
+T 'history --json' { $j = (JL (Run history 5 --json)); $j.Count -eq 5 -and $j[0].project -eq 'srv' }
 [void](Run srv greet name=Again)
 T 'again runs the last command with its values' { (Run again) -eq 'hello Again from Istanbul' }
 T 'last shows what the last command printed' { (Run last) -eq 'hello Again from Istanbul' }
@@ -157,7 +164,7 @@ T 'templates lists Windows and Linux ones' { $o = Run templates; (Has $o 'minecr
 T 'new --template fills it in' { [void](Run new mc 'My MC' $work --template minecraft-windows); $j = (Run list mc --json) | ConvertFrom-Json; $j.title -eq 'My MC' -and $j.commands[1].rcon }
 T 'a Linux template without a host warns' { [void](Run new px 'PVE' --template proxmox); Has $Err '--host' }
 T 'new --host puts the host in' { [void](Run new vm 'VM' --template systemd --host demir@mcclaude); (Get-Content (PF vm)) -contains 'host = demir@mcclaude' }
-T 'note adds and lists notes' { [void](Run note srv 'world is on disk 2'); $j = @((Run note srv --json) | ConvertFrom-Json); $j[0].text -eq 'world is on disk 2' -and $j[0].by -eq 'tester' }
+T 'note adds and lists notes' { [void](Run note srv 'world is on disk 2'); $j = (JL (Run note srv --json)); $j[0].text -eq 'world is on disk 2' -and $j[0].by -eq 'tester' }
 T 'notes show in list --json' { ((Run list srv --json) | ConvertFrom-Json).notes[0].text -eq 'world is on disk 2' }
 T 'note --rm removes a note' { [void](Run note srv --rm 1); (Run note srv) -match 'No notes' }
 T 'share saves a copy' { $f = Join-Path $tmp 'shared.qc'; [void](Run share srv $f); Test-Path $f }
@@ -178,7 +185,7 @@ Remove-Item env:QC_LAST_CMD
 $hist = Join-Path $tmp 'hist.txt'
 [IO.File]::WriteAllText($hist, ((@('docker compose logs -f web') * 4 + @('git status') * 9 + @('curl -H "Authorization: Bearer x" https://a') * 5 + @('Write-Output saved') * 5) -join "`n") + "`n")
 $env:QC_HISTFILE = $hist
-T 'learn --json finds often-typed commands and skips secrets and saved ones' { $j = @((Run learn --json) | ConvertFrom-Json); $j.Count -eq 1 -and $j[0].command -eq 'docker compose logs -f web' -and $j[0].times -eq 4 -and $j[0].label -eq 'Docker compose logs' }
+T 'learn --json finds often-typed commands and skips secrets and saved ones' { $j = (JL (Run learn --json)); $j.Count -eq 1 -and $j[0].command -eq 'docker compose logs -f web' -and $j[0].times -eq 4 -and $j[0].label -eq 'Docker compose logs' }
 Remove-Item env:QC_HISTFILE
 
 # ---------------------------------------------------------------- hosts and other computers (without a real network)
@@ -208,7 +215,7 @@ Put up "title = Up one`nstatus = exit 0`nbackups = $work/*.bak`nbackup_days = 1`
 Put down "title = Down one`nstatus = exit 1`n`n[X]`nWrite-Output x`n"
 Put hang "title = Hangs`nstatus = Start-Sleep 30`n`n[X]`nWrite-Output x`n"
 T 'status: up, down, and a hanging check counts as down' { $s = Get-Date; $o = Run status; (Has $o 'Up one  (up) up') -and (Has $o 'Down one  (down) down') -and (Has $o 'Hangs  (hang) down') -and ((Get-Date) - $s).TotalSeconds -lt 25 }
-T 'status --json' { $j = @((Run status up --json) | ConvertFrom-Json); $j[0].status -eq 'up' }
+T 'status --json' { $j = (JL (Run status up --json)); $j[0].status -eq 'up' }
 T 'uptime shows how long each has been up or down' { $o = Run uptime; (Has $o 'up') -and (Has $o 'down') }
 T 'backups: missing backups are reported' { [void](Run backups up); $Rc -eq 1 }
 [IO.File]::WriteAllText((Join-Path $work 'w.bak'), 'x')
