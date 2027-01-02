@@ -241,7 +241,7 @@ T 'a pick value can be passed by name' { (Run srv pick vm=102) -eq 'picked 102' 
 if ($python) {
   $pf = Join-Path $tmp 'rcon.port'
   $srvp = Start-Process -FilePath $python -ArgumentList @("`"$(Join-Path $repo 'tests/fakes/rcon_server.py')`"", "`"$pf`"", 'pw') -PassThru
-  for ($k = 0; $k -lt 50 -and -not (Test-Path $pf); $k++) { Start-Sleep -Milliseconds 100 }
+  for ($k = 0; $k -lt 300 -and -not ((Test-Path $pf) -and ([IO.File]::ReadAllText($pf).Trim() -match '^\d+$')); $k++) { Start-Sleep -Milliseconds 100 }
   Start-Sleep -Milliseconds 300
   $mcdir = Join-Path $tmp 'mc'; New-Item -ItemType Directory -Path $mcdir | Out-Null
   $port = ([IO.File]::ReadAllText($pf)).Trim()
