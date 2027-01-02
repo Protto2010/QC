@@ -28,7 +28,14 @@ jobs:
       - name: qc save in a real bash
         run: python3 tests/hook_test.py . bash
       - name: qc save in a real zsh
-        run: if command -v zsh >/dev/null; then python3 tests/hook_test.py . zsh; fi
+        run: |
+          command -v zsh >/dev/null || sudo apt-get install -y zsh
+          python3 tests/hook_test.py . zsh
+      - name: qc save in a real fish (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y fish
+          python3 tests/hook_test.py . fish
       - name: Odd project files (fuzz)
         run: python3 tests/fuzz_test.py ./qc /bin/bash 40
       - name: Install from this checkout

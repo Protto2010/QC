@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install qc into a temporary home, open a real interactive shell (bash or
 zsh), run a command, then `qc save`, and check that the command was saved.
-Usage: tests/hook_test.py path/to/repo bash|zsh"""
+Usage: tests/hook_test.py path/to/repo bash|zsh|fish"""
 import os, pty, select, shutil, subprocess, sys, tempfile, time
 
 repo = os.path.abspath(sys.argv[1]); shell = sys.argv[2]
@@ -11,7 +11,7 @@ env = dict(PATH=os.environ["PATH"], HOME=home, ZDOTDIR=home, SHELL="/bin/" + she
 subprocess.run(["bash", os.path.join(repo, "install.sh")], env=env, check=True, stdout=subprocess.DEVNULL)
 # the installer writes to ~/.bash_profile on a Mac (Terminal opens login shells) and ~/.bashrc elsewhere
 bashrc = os.path.join(home, ".bash_profile" if sys.platform == "darwin" else ".bashrc")
-args = [shell, "-i"] if shell == "zsh" else [shell, "--rcfile", bashrc, "-i"]
+args = [shell, "--rcfile", bashrc, "-i"] if shell == "bash" else [shell, "-i"]
 pid, fd = pty.fork()
 if pid == 0:
     os.execvpe(shell, args, dict(env, PS1="$ ", PROMPT="$ "))

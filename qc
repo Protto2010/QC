@@ -3745,10 +3745,11 @@ _qc() {
   fi
 }
 compdef _qc qc
-# qc save: hand qc the command you just ran (zsh writes history to its file only on exit)
+# qc save: hand qc the command you just ran (zsh writes history to its file only on exit).
+# In zsh, fc doesn't count the line being run, so -1 is the command before qc save.
 qc() {
   if [[ $1 == save && -z ${QC_LAST_CMD:-} ]]; then
-    QC_LAST_CMD="$(fc -ln -2 -2 2>/dev/null)" command qc "$@"
+    QC_LAST_CMD="$(fc -ln -1 -1 2>/dev/null)" command qc "$@"
   else command qc "$@"; fi
 }
 EOF
