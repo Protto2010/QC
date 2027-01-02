@@ -73,6 +73,9 @@ with `qc update` (or `brew upgrade qc`).
 | `qc -n skybound 1` | Dry run: shows exactly what would run, runs nothing |
 | `qc -t pelican 3` | Runs command 3 and shows its output as a table |
 | `t` (command menu) | Turns table view on or off for the next command |
+| `qc -w 2 pelican 3` | Runs command 3 every 2 seconds and redraws it (q stops) |
+| `qc pelican logs -- --since 1h` | Passes extra words on to the command |
+| `qc last` | Shows what the last command printed, without running it again |
 | `qc again` | Runs the last command again |
 | `qc history` / `qc recent` | What ran lately / favorites and recent |
 | `qc list` | Everything, numbered (`--json` for programs) |
@@ -155,6 +158,11 @@ qc table usage.csv --cols name,cpu --sort cpu
 └─────────┴──────┴──────┘
 ```
 
+More table options: `--where "cpu>50"` keeps matching rows, `--warn "cpu>80"`
+and `--good "status=up"` colour cells, `--bars cpu` draws small bars,
+`--total` adds a totals row, `--save usage.csv` and `--copy` keep the result.
+Numbers with units like 2.1G or 512M compare the right way.
+
 Put `@table` under a command's label and its output always shows as a
 table. Options go on the same line, for example `@table --sort cpu -r`.
 Other options: `--cols a,b` (pick columns), `--no-header`, `--title "..."`,
@@ -168,6 +176,54 @@ and qc does the lining up:
 echo "name|cpu|ram"
 docker stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"
 ```
+
+## Watching your servers
+
+- `qc dash` shows every project's status, backups and charts on one screen
+  and keeps it updated. `qc dash pelican` shows one project, with its
+  `@dash` (or `@table`) commands.
+- `metric players = <command that prints a number>` in a project, then
+  `qc sample` (or `qc schedule sample "*/5 * * * *"`) and `qc chart` for small charts.
+- `qc alerts on` checks every 5 minutes and sends a notice when a server
+  goes down or comes back. `qc uptime` shows how long each one has been up.
+- `backups = backups/*.tar.gz` and `backup_days = 2` in a project make
+  `qc backups` (and the dashboard) warn when the newest backup is too old.
+- `@log` colours errors red and warnings yellow. `tail -f x.log | qc colorlog` does the same.
+
+## Other computers
+
+```
+qc hosts add pc demir@192.168.1.20        # then: host = pc
+qc hosts add mcclaude demir@mcclaude -p 2222
+qc ping                                   # which hosts answer
+qc push skybound world.zip backups/       # copy to the project's folder there
+qc pull skybound logs/latest.log .
+```
+
+`hosts = pc, mcclaude` in a project runs each command on all of them at
+once. With `@table`, the results come back as one table with a host column.
+
+## Handy extras
+
+- `{{vmid:pick:qm list}}` lets you pick a value from a list.
+- `@then stop, back up, start` runs other commands in order, and stops if one fails.
+- `@key r` gives a command its own letter in the menu (and `qc pelican r`).
+- `@timeout 5m` and `@retry 2` set a time limit and retries.
+- `{{secret:rcon}}` fills in a password saved with `qc secret set rcon`
+  (kept in the macOS Keychain, or secret-tool or pass on Linux).
+- `qc note pelican "world is on the second disk"` keeps notes with a project.
+- `qc undo` puts back a project file as it was before the last change.
+- `qc share pelican` and `qc get <file or link>` pass projects to others.
+- `qc plugins new <name>` makes your own `qc <name>` command.
+- qc checks once a day for a newer version and says so in the menu.
+  `qc update --check` looks now and shows what changed.
+
+## Windows
+
+`windows/qc.ps1` is a smaller qc for PowerShell. It reads the same project
+files and has the menu, running by number, values, list, show, new and add.
+Install it with `powershell -ExecutionPolicy Bypass -File windows\install.ps1`.
+With WSL, the full qc works as on Linux.
 
 ## More
 

@@ -33,3 +33,10 @@ jobs:
         run: |
           ./qc completion bash > c.bash && bash -n c.bash
           if command -v zsh >/dev/null; then ./qc completion zsh > c.zsh && zsh -n c.zsh; fi
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows (PowerShell) tests
+        shell: pwsh
+        run: ./windows/test.ps1

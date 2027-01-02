@@ -27,6 +27,7 @@ TOOLS = [
          "confirm": {"type": "boolean", "description": "The user confirmed a command that asks first."},
          "dry_run": {"type": "boolean"},
          "table": {"type": "boolean", "description": "Show the output as a table."},
+         "args": {"type": "array", "items": {"type": "string"}, "description": "Extra words passed on to the command."},
          "timeout": {"type": "number", "description": "Seconds before giving up (default 600)."}}}},
     {"name": "qc_add",
      "description": "Save a new command in a project so it can be run by number later. Use {{name}} or {{name:default}} for values that change. Mark dangerous commands with ask_first.",
@@ -53,6 +54,13 @@ TOOLS = [
      "description": "Print one saved command without running it.",
      "inputSchema": {"type": "object", "required": ["project", "command"], "properties": {
          "project": {"type": "string"}, "command": {"type": "string"}}}},
+    {"name": "qc_last",
+     "description": "What a command printed the last time it ran, so you don't have to run it again.",
+     "inputSchema": {"type": "object", "properties": {"project": {"type": "string"}, "command": {"type": "string"}}}},
+    {"name": "qc_note",
+     "description": "Read a project's notes, or add one (short facts worth remembering, like where a world is stored).",
+     "inputSchema": {"type": "object", "required": ["project"], "properties": {
+         "project": {"type": "string"}, "text": {"type": "string", "description": "Leave out to read the notes."}}}},
     {"name": "qc_history",
      "description": "What ran lately and whether it worked.",
      "inputSchema": {"type": "object", "properties": {"count": {"type": "integer"}}}},
@@ -95,6 +103,8 @@ def call(name, a):
         args += ["--", a["project"], str(a["command"])]
         for k, v in (a.get("values") or {}).items():
             args.append("%s=%s" % (k, v))
+        if a.get("args"):
+            args += ["--"] + [str(x) for x in a["args"]]
         return qc(args, timeout=float(a.get("timeout") or 600))
     if name == "qc_add":
         args = ["add"]
@@ -118,6 +128,12 @@ def call(name, a):
         if a.get("columns"): args += ["--cols", a["columns"]]
         if a.get("out") and a["out"] != "table": args += ["--out", a["out"]]
         return qc(args, stdin=a["data"])
+    if name == "qc_last":
+        return qc(["last"] + ([a["project"]] if a.get("project") else []) + ([str(a["command"])] if a.get("command") else []))
+    if name == "qc_note":
+        if a.get("text"):
+            return qc(["note", a["project"], "--", a["text"]])
+        return qc(["note", a["project"], "--json"])
     if name == "qc_history":
         return qc(["history", str(int(a.get("count") or 20)), "--json"])
     if name == "qc_status":
@@ -153,7 +169,7 @@ def main():
             send({"jsonrpc": "2.0", "id": rid, "result": {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "qc", "version": "1.2.0"},
+                "serverInfo": {"name": "qc", "version": "1.3.0"},
                 "instructions": "qc saves terminal commands by number. Use qc_list, then qc_run with a number instead of typing long commands. Save commands the user will repeat with qc_add."}})
         elif method == "ping":
             send({"jsonrpc": "2.0", "id": rid, "result": {}})

@@ -6,7 +6,7 @@
 QC="${1:-$(dirname "$0")/../qc}"; QC="$(cd "$(dirname "$QC")" && pwd)/$(basename "$QC")"
 FAKES="$(cd "$(dirname "$0")" && pwd)/fakes"
 T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/qc-test.XXXXXX")" && pwd)"   # pwd tidies paths like /tmp//x
-export QC_HOME="$T/home" QC_STATE="$T/state" NO_COLOR=1 QC_NO_NOTIFY=1
+export QC_HOME="$T/home" QC_STATE="$T/state" NO_COLOR=1 QC_NO_NOTIFY=1 QC_NO_UPDATE_CHECK=1
 export QC_FAKE_SSH_LOG="$T/ssh.log" QC_FAKE_CRONTAB="$T/crontab" QC_FAKE_NOTIFY_LOG="$T/notify.log"
 export PATH="$FAKES:$PATH"
 W="$T/work"; mkdir -p "$W"
@@ -381,6 +381,218 @@ t "without -t it's plain output" "a|b
 q add srv "Tbl fail" "echo x; exit 5" --table 2>/dev/null
 t "exit code passes through @table" "5" rc q srv "tbl fail"
 
+# ---------------------------------------------------------------- 1.3: tables
+t "--where keeps matching rows, --total adds them up" "name   cpu
+b       50
+c       90
+total  140" sh -c "printf 'name,cpu\na,5\nb,50\nc,90\n' | $B '$QC' table --where 'cpu>=50' --total --plain"
+t "--total averages percent columns" "total  50%" sh -c "printf 'name,cpu\na,25%%\nb,75%%\n' | $B '$QC' table --total --plain | tail -n 1"
+t "units compare as numbers (2G > 900M)" "big" sh -c "printf 'name,ram\nbig,2G\nsmall,900M\n' | $B '$QC' table --where 'ram>1G' --plain | awk '{print \$1}' | tail -n 1"
+t "--where with ~ matches part of a word" "skybound" sh -c "printf 'name\nskybound\nlobby\n' | $B '$QC' table --where 'name~sky' --plain | tail -n 1"
+has "--bars draws bars" "█████░░░░░" sh -c "printf 'name,cpu\na,50%%\n' | $B '$QC' table --bars cpu"
+script --version >/dev/null 2>&1 && t "--warn paints cells red on a terminal" "yes" sh -c "printf 'name,cpu\na,90\nb,10\n' | env -u NO_COLOR script -q -c \"$B '$QC' table --warn 'cpu>80'\" /dev/null | grep -q \$(printf '\\033')'\\[31m' && echo yes"
+printf 'a,b\n1,2\n' | q table --save "$T/t.csv" >/dev/null 2>&1
+t "--save writes the format its name says" "a,b
+1,2" cat "$T/t.csv"
+t "a bad rule is explained" "1" rc q table --where "cpu" "a|b" "1|2"
+
+# ---------------------------------------------------------------- 1.3: running
+cat > "$QC_HOME/projects/run13.qc" <<EOF
+title = Run 1.3
+dir = $W
+
+[Echo words]
+echo "got:"
+
+[Uses words]
+echo "first=\$1 all=\$*"
+
+[Slow]
+@timeout 1s
+sleep 5; echo never
+
+[Flaky]
+@retry 2
+n=\$(cat '$T/flaky' 2>/dev/null || echo 0); n=\$((n + 1)); echo \$n > '$T/flaky'; [ \$n -ge 3 ]
+
+[Step one]
+echo one
+
+[Step two]
+echo two
+
+[Both steps]
+@then step one, 6
+
+[Stop early]
+@then fails now, step two
+
+[Fails now]
+exit 3
+
+[Keyed]
+@key r
+echo keyed
+
+[Logs]
+@log
+echo "ERROR something broke"
+EOF
+t "extra words after -- go on the end of the command" "got: a b c" q run13 1 -- a b c
+t "a command that uses \$1 gets the words in place" "first=x all=x y" q run13 "uses words" -- x y
+start13=$(date +%s); q run13 slow >/dev/null 2>&1; rc13=$?; took13=$(( $(date +%s) - start13 ))
+t "@timeout stops a command that takes too long (code 124)" "124 ok" sh -c "echo $rc13 \$( [ $took13 -le 4 ] && echo ok || echo slow:$took13 )"
+has "@timeout says it stopped" "time limit" q run13 slow
+rm -f "$T/flaky"
+t "@retry tries again until it works" "0" rc q run13 flaky
+t "@retry tried three times" "3" cat "$T/flaky"
+t "@then runs the others in order" "one
+two" q run13 "both steps"
+t "a failing step stops the chain" "3" rc q run13 "stop early"
+t "a command's own key runs it" "keyed" q run13 r
+t "@log passes the text through when it isn't a terminal" "ERROR something broke" q run13 logs
+q run13 "step two" >/dev/null 2>&1
+t "qc last shows what the last command printed" "two" sh -c "$B '$QC' last 2>/dev/null"
+q run13 "step one" >/dev/null 2>&1
+t "qc last <project> <n> shows that command's output" "two" sh -c "$B '$QC' last run13 'step two' 2>/dev/null"
+has "qc check finds a bad @then" "isn't a command here" sh -c "printf '\n[Bad chain]\n@then nothing-like-this\n' >> '$QC_HOME/projects/run13.qc'; $B '$QC' check"
+sed -i.bak '/^\[Bad chain\]$/,$d' "$QC_HOME/projects/run13.qc" 2>/dev/null || true
+rm -f "$QC_HOME/projects/run13.qc.bak"
+
+# ---------------------------------------------------------------- 1.3: pick a value
+cat > "$QC_HOME/projects/pick.qc" <<'EOF'
+title = Pick
+
+[Start VM]
+echo "start {{vmid:pick:printf 'VMID NAME\n100 web\n101 db\n'}}"
+EOF
+t "a picked value can be passed by name" "start 101" q pick 1 vmid=101
+has "without a terminal it lists the choices" "The choices are: 100 101" q pick 1
+has "dry run leaves the pick in place" "pick:printf" q -n pick 1
+
+# ---------------------------------------------------------------- 1.3: secrets
+export QC_SECRETS=file
+printf 'hunter2\n' | q secret set dbpass >/dev/null 2>&1
+t "the secrets file is private" "600" sh -c "stat -c %a '$QC_HOME/secrets' 2>/dev/null || stat -f %Lp '$QC_HOME/secrets'"
+q add srv "Use secret" 'echo "pw={{secret:dbpass}}"' 2>/dev/null
+t "{{secret:name}} fills in the secret" "pw=hunter2" q srv "use secret"
+t "a secret never goes in the history" "0" sh -c "grep -c hunter2 '$QC_STATE/history'"
+t "a dry run never shows a secret" "0" sh -c "$B '$QC' -n srv 'use secret' | grep -c hunter2"
+t "a missing secret is explained" "1" sh -c "$B '$QC' add srv 'No secret' 'echo {{secret:nope}}' >/dev/null 2>&1; $B '$QC' srv 'no secret' >/dev/null 2>&1; echo \$?"
+has "qc secret list shows names only" "dbpass" q secret list
+q secret rm dbpass 2>/dev/null
+t "qc secret rm removes it" "1" rc q srv "use secret"
+
+# ---------------------------------------------------------------- 1.3: notes, undo, share, plugins
+q note srv "world is on the second disk" --by Claude 2>/dev/null
+has "notes show in qc list" "world is on the second disk (Claude" q list srv
+t "notes are in the JSON" "world is on the second disk" sh -c "$B '$QC' list srv --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"notes\"][0][\"text\"])'"
+q note srv --rm 1 2>/dev/null
+has "a note can be removed" "No notes" q note srv
+before="$(cat "$QC_HOME/projects/srv.qc")"
+q rm srv "use secret" 2>/dev/null
+q undo srv 2>/dev/null
+t "qc undo puts a removed command back" "yes" sh -c "[ \"\$(cat '$QC_HOME/projects/srv.qc')\" = '$(printf '%s' "$before" | sed "s/'/'\\\\''/g")' ] && echo yes"
+q share srv "$T/shared.qc" 2>/dev/null
+t "qc share writes the project to a file" "yes" sh -c "cmp -s '$T/shared.qc' '$QC_HOME/projects/srv.qc' && echo yes"
+t "qc get refuses without a look first" "1" rc q get "$T/shared.qc" srvcopy
+q get -y --trust "$T/shared.qc" srvcopy 2>/dev/null
+t "qc get -y --trust adds it" "$W" q srvcopy 1
+printf 'title = Sneaky\npassword = hunter2\n[X]\ntrue\n' > "$QC_HOME/projects/sneaky.qc"
+has "qc share warns about passwords" "password or token" q share sneaky "$T/sneaky.qc"
+rm -f "$QC_HOME/projects/sneaky.qc"
+q plugins new hello 2>/dev/null
+t "plugins run as qc <name>" "Hello from a qc plugin. You passed: a b" q hello a b
+has "qc plugins lists them" "qc hello" q plugins
+
+# ---------------------------------------------------------------- 1.3: hosts, several hosts, copy, ping
+q hosts add pc me@homepc -p 2222 2>/dev/null
+has "qc hosts lists saved hosts" "me@homepc" q hosts
+cat > "$QC_HOME/projects/multi.qc" <<'EOF'
+title = Multi
+hosts = pc, me@other
+
+[Usage]
+@table
+echo "name,cpu"; echo "mc,$((RANDOM % 5 + 10))"
+
+[Hello]
+echo hello
+EOF
+: > "$QC_FAKE_SSH_LOG"
+has "hosts = runs on every host, with a host column" "│ pc       │ mc" q multi usage
+has "plain output is shown per host" "2 of 2 hosts worked" q multi hello
+t "host names become addresses from the host list" "yes" sh -c "grep -q '^host=me@homepc' '$QC_FAKE_SSH_LOG' && grep -q '^host=me@other' '$QC_FAKE_SSH_LOG' && echo yes"
+printf 'title = On pc\nhost = pc\ndir = %s\n[Where]\npwd\n' "$W" > "$QC_HOME/projects/onpc.qc"
+t "a project can use a host name" "$W" q onpc 1
+mkdir -p "$W/remote"; echo "hello file" > "$T/local.txt"
+q push onpc "$T/local.txt" "$W/remote/" 2>/dev/null
+t "qc push copies a file to the host" "hello file" cat "$W/remote/local.txt"
+q pull onpc "$W/remote/local.txt" "$T/back.txt" 2>/dev/null
+t "qc pull copies it back" "hello file" cat "$T/back.txt"
+t "qc push uses scp's -P for the port" "yes" sh -c "grep -q 'scp -r -P 2222' '$QC_FAKE_SSH_LOG' && echo yes"
+has "qc ping shows who answers" "answered" q ping
+has "completion knows saved hosts" "pc" q __complete hosts
+
+# ---------------------------------------------------------------- 1.3: monitoring
+cat > "$QC_HOME/projects/mon.qc" <<EOF
+title = Monitor
+dir = $W
+status = true
+metric players = echo 12
+backups = bk/*.tar.gz
+backup_days = 1
+
+[Usage]
+@dash
+@table
+echo "name|cpu"; echo "mc|40"
+EOF
+mkdir -p "$W/bk"; touch "$W/bk/new.tar.gz"
+q sample mon >/dev/null 2>&1; q sample mon >/dev/null 2>&1
+has "qc chart draws the samples" "players" q chart mon
+has "qc backups says a fresh backup is ok" "ok" q backups mon
+touch -t 202001010000 "$W/bk/new.tar.gz"
+has "qc backups warns when the newest backup is old" "too old" q backups mon
+t "an old backup makes qc backups fail" "1" rc q backups mon
+has "qc dash --once shows the dashboard" "── Usage" q dash mon --once
+has "the dashboard overview lists projects" "mon" q dash --once
+has "qc uptime shows how long it's been up" "up" q uptime
+cat > "$QC_HOME/projects/flip.qc" <<EOF
+title = Flip
+status = [ -f '$T/flip-up' ]
+[X]
+true
+EOF
+touch "$T/flip-up"; q status >/dev/null 2>&1; rm -f "$T/flip-up"
+has "qc status --alert reports a server that went down" "flip is down (was up)" q status --alert
+t "qc status --alert stays quiet when nothing changed" "" q status --alert
+has "qc alerts on adds a schedule" "status --alert" q alerts on
+has "the schedule list shows it" "@alerts" q schedule list
+q alerts off >/dev/null 2>&1
+t "qc alerts off removes it" "0" sh -c "grep -c '@alerts' '$QC_FAKE_CRONTAB'"
+t "colorlog passes text through" "ERROR x" sh -c "echo 'ERROR x' | $B '$QC' colorlog"
+script --version >/dev/null 2>&1 && has "colorlog paints errors red on a terminal" "[31mERROR" sh -c "env -u NO_COLOR script -q -c \"echo 'ERROR x' | $B '$QC' colorlog\" /dev/null"
+rm -f "$QC_HOME/projects/flip.qc" "$QC_HOME/projects/mon.qc" "$QC_HOME/projects/multi.qc" "$QC_HOME/projects/onpc.qc" "$QC_HOME/projects/pick.qc" "$QC_HOME/projects/srvcopy.qc"
+
+# ---------------------------------------------------------------- 1.3: update check
+t "version numbers compare the right way" "yes no no" sh -c ". /dev/stdin <<'X'
+$(sed -n '/^is_number()/,/^}/p; /^ver_gt()/,/^}/p' "$QC")
+X
+ver_gt 1.10.0 1.9.2 && a=yes || a=no; ver_gt 1.3.0 1.3.0 && b=yes || b=no; ver_gt 1.2.9 1.3.0 && c=yes || c=no; echo \$a \$b \$c"
+printf '9.9.9\n' > "$QC_STATE/latest"
+t "a newer version shows a notice in the menu" "qc 9.9.9 is out" sh -c ". /dev/stdin <<'X'
+$(sed -n '/^is_number()/,/^}/p; /^ver_gt()/,/^}/p; /^update_notice()/,/^}/p' "$QC")
+X
+QC_STATE='$QC_STATE'; QC_VERSION=1.3.0; update_notice; echo \"\${UPDATE_NOTE%% (*}\""
+t "the changelog shows only newer versions" "## 1.3.0
+new
+## 1.2.0
+tables" sh -c ". /dev/stdin <<'X'
+$(sed -n '/^changes_since()/,/^}/p' "$QC")
+X
+printf '## 1.3.0\nnew\n## 1.2.0\ntables\n## 1.1.0\nold\n' | changes_since 1.1.0"
+
 # ---------------------------------------------------------------- MCP server (20)
 if command -v python3 >/dev/null 2>&1; then
   mcp_out="$(printf '%s\n' \
@@ -391,6 +603,9 @@ if command -v python3 >/dev/null 2>&1; then
     '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"qc_run","arguments":{"project":"srv","command":"via mcp","values":{"word":"works"}}}}' \
     '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"qc_run","arguments":{"project":"srv","command":"danger"}}}' \
     '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"qc_list","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"qc_run","arguments":{"project":"run13","command":"1","args":["from","mcp"]}}}' \
+    '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"qc_note","arguments":{"project":"srv","text":"added over MCP"}}}' \
+    '{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"qc_last","arguments":{}}}' \
     '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"qc_table","arguments":{"data":"a,b\n1,2\n","out":"json"}}}' \
     | QC_BIN="$QC" python3 "$(dirname "$QC")/mcp/qc_mcp.py")"
   t "MCP server answers every request" "ok" python3 -c '
@@ -403,6 +618,9 @@ assert "mcp works" in r[4]["result"]["content"][0]["text"], r[4]
 assert r[5]["result"]["isError"] and "confirm" in r[5]["result"]["content"][0]["text"], r[5]
 json.loads(r[6]["result"]["content"][0]["text"])
 assert json.loads(r[7]["result"]["content"][0]["text"])==[{"a":"1","b":"2"}], r[7]
+assert "got: from mcp" in r[8]["result"]["content"][0]["text"], r[8]
+assert not r[9]["result"]["isError"], r[9]
+assert "got: from mcp" in r[10]["result"]["content"][0]["text"], r[10]
 print("ok")' "$mcp_out"
   t "MCP adds are logged with the AI's name" "1" sh -c "grep -c 'TestAI' '$QC_HOME/projects/srv.qc'"
 fi
@@ -410,7 +628,7 @@ fi
 # ---------------------------------------------------------------- doctor, help, version
 has "doctor runs" "tools:" q doctor
 has "help mentions dry run" "dry run" q help
-t "version" "qc 1.2.0" q --version
+t "version" "qc 1.3.0" q --version
 
 echo; echo "$pass passed, $fail failed"
 rm -rf "$T"

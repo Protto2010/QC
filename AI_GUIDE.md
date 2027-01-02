@@ -12,6 +12,9 @@ qc list --json                   # everything, as JSON (read this first)
 qc <project> <n> [name=value]    # run command n, filling {{name}} values
 qc -n <project> <n>              # dry run: print exactly what would run
 qc -t <project> <n>              # show this run's output as a table
+qc <project> <n> -- more words   # extra words go on the end of the command
+qc last [project] [n]            # what a command printed last time (don't run it again)
+qc note <project> "fact"         # leave a note for the next person or AI
 some-command | qc table          # draw any CSV, tabs, | rows, JSON or columns as a table
 qc add <project> "Label" "cmd" --by "<your name>"   # save a new command
 qc import --by "<your name>" <folder>   # save package.json/Makefile/compose... commands
@@ -79,7 +82,18 @@ Rules:
   rcon.password from server.properties in the folder), `@notify` (a sound
   and desktop notice when it ends; long runs get one anyway), `@ask` (same
   as `!`), `@dir sub/folder`, `@table [options]` (shows the output as a
-  table; options as for `qc table`, e.g. `@table --sort cpu -r`).
+  table; options as for `qc table`, e.g. `@table --sort cpu -r`),
+  `@then 2, 3` (runs those commands after this one works; with @then the
+  command lines can be left out), `@key r` (the letter runs it in the menu),
+  `@timeout 5m`, `@retry 2`, `@log` (colours errors and warnings),
+  `@watch 2` (redraws every 2 seconds), `@dash` (shown in `qc dash`).
+- More settings: `hosts = pc, vm` (runs each command on all of them),
+  `shell = zsh`, `metric players = <command that prints a number>`,
+  `backups = backups/*.tar.gz` and `backup_days = 2`.
+- `{{name:pick:command}}` asks the user to pick from the lines the command
+  prints (the first word of the line is the value). `{{secret:name}}` is a
+  password saved with `qc secret set name`. Never write a secret into a file.
+- Host names saved with `qc hosts add pc user@address` work in `host =`.
 - `{{name}}` or `{{name:default}}` is a value asked for when it runs (or
   passed as `name=value`). Values reach the command as variables, so
   quotes and `$` in them are safe. Don't put `{{name}}` inside 'single
@@ -111,6 +125,10 @@ qc import [project] <folder>     # add -n first to see what it would add
 qc check                         # find mistakes in project files
 qc table [file] [--sort col] [-r] [--cols a,b] [--out json|csv|tsv|md]
 qc table "Name|Port" "mc|25565"  # rows straight from the arguments
+                                 # also --where cpu>50 --warn cpu>80 --bars cpu --total
+qc dash [project] --once         # status, charts and @dash tables, printed once
+qc hosts   qc ping   qc push <project|host> <file> [path]   qc pull ...
+qc undo [project]                # put back a project file as it was before the last change
 qc history [n] [--json]   qc again   qc status [--json]   qc log
 ```
 

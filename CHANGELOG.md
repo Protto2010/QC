@@ -1,0 +1,29 @@
+# What changed in qc
+
+## 1.3.0
+- Tables: `--where` keeps matching rows, `--warn` and `--good` colour cells, `--bars` draws small bars, `--total` adds a totals row, `--save` and `--copy`.
+- `qc -w 2 <project> <n>` (or `@watch 2`) runs a command again and again and redraws it.
+- `qc dash` shows a live dashboard; `metric name = command` with `qc sample` and `qc chart` keeps small charts.
+- `qc alerts on` sends a notice when a server goes down; `qc uptime` shows how long each one has been up.
+- `@log` colours errors and warnings; `command | qc colorlog` does the same for any output.
+- `backups = ...` with `qc backups` warns when the newest backup is too old.
+- `hosts = pc, vm` runs a command on several computers at once; `qc hosts` saves host names.
+- `qc push`, `qc pull` and `qc ping`. Tab completes saved hosts and names from ~/.ssh/config.
+- `{{name:pick:command}}` lets you choose a value from a list (the Proxmox template uses it for VMs).
+- `@then` chains commands, `@key r` gives a command its own key, `qc <p> <n> -- words` passes extra words.
+- `qc last` shows what a command printed last time. `@timeout` and `@retry` set time limits and retries.
+- `{{secret:name}}` with `qc secret set` keeps passwords in the Keychain (or another secret store).
+- `qc share` and `qc get` pass projects around, with the trust check. `qc note` keeps notes. `qc undo` puts back the last change.
+- Plugins: `qc plugins new <name>` makes your own `qc <name>` command.
+- A Windows (PowerShell) version in `windows/`.
+- qc checks once a day for a newer version and says so in the menu. `qc update --check` looks now and shows what changed.
+
+## 1.2.0
+- `qc table` draws CSV, tab-separated text, `|` rows, JSON and column output as a table.
+- `@table`, `qc -t` and the `t` key show a command's output as a table.
+
+## 1.1.0
+- SSH hosts, `{{values}}`, background runs, search, favorites, sections, tab completion, JSON output, an MCP server, the trust check, RCON, templates, schedules, sync, Homebrew and more.
+
+## 1.0.0
+- The first qc: numbered projects and commands, clicks, and `qc add` for AIs.

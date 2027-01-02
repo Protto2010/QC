@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fake scp for tests: drops options and "host:" prefixes, then copies locally.
+log="${QC_FAKE_SSH_LOG:-/dev/null}"
+echo "scp $*" >> "$log"
+set -- $(for a in "$@"; do echo "$a"; done | awk '
+  skip { skip = 0; next }
+  /^-[PioFJ]$/ { skip = 1; next }
+  /^-/ { next }
+  { sub(/^[^\/]*:/, ""); print }')
+exec cp -R "$@"

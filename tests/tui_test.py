@@ -214,6 +214,17 @@ with open(HOME + "/projects/gamma.qc", "a") as f:
 out, st = session(["2", "t", "\x1b[F", "\r"], rows=60)
 check("t in the menu shows the output as a table", "│      1 │ 2 │" in out, out)
 
+# 23. --watch redraws until q
+with open(HOME + "/projects/gamma.qc", "a") as f:
+    f.write("[Counter]\n@key z\necho RAN-tick-$(date +%s%N)\n")
+out, st = session([2.6, "q"], args=("-w", "1", "gamma", "counter"))
+ticks = len(set(re.findall(r"RAN-tick-\d+", out)))
+check("--watch 1 runs the command again and again, q stops it", ticks >= 2 and st is not None, out)
+
+# 24. a command's own key runs it from the menu
+out, st = session(["2", "z"], rows=60)
+check("a command's own key (z) runs it from the menu", "RAN-tick-" in out, out)
+
 fails = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(fails)}/{len(results)} passed")
 sys.exit(1 if fails else 0)
