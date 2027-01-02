@@ -23,6 +23,8 @@ jobs:
         run: QC_TEST_BASH=/bin/bash /bin/bash tests/cli_test.sh ./qc
       - name: Menu tests (system /bin/bash)
         run: python3 tests/tui_test.py ./qc /bin/bash
+      - name: Odd project files (fuzz)
+        run: python3 tests/fuzz_test.py ./qc /bin/bash 40
       - name: Install from this checkout
         run: |
           export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"

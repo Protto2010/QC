@@ -225,6 +225,11 @@ check("--watch 1 runs the command again and again, q stops it", ticks >= 2 and s
 out, st = session(["2", "z"], rows=60)
 check("a command's own key (z) runs it from the menu", "RAN-tick-" in out, out)
 
+# 25. qc save asks which project and a label, then saves
+out, st = session(["1\r", "Saved from shell\r"], args=("save",), env_extra={"QC_LAST_CMD": "echo RAN-saved"})
+listing = q("list", "alpha")
+check("qc save asks for the project and label, then saves", "Saved from shell" in listing, out + listing)
+
 fails = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(fails)}/{len(results)} passed")
 sys.exit(1 if fails else 0)

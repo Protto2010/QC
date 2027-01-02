@@ -16,9 +16,10 @@ QC_STATE="${QC_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/qc}"
 QC_LOCAL_FILE=".qc"           # per-folder project file, shown as project "."
 QC_RUN_SHELL="${QC_SHELL:-bash}"
 QC_NOTIFY_AFTER="${QC_NOTIFY_AFTER:-20}"
+QC_FORMAT=1   # the project file format this qc reads; files say "format = N"
 
 CR=$'\r'; NL=$'\n'; TAB=$'\t'; US=$'\x1f'
-RESERVED=" list ls new add rm remove show edit path guide help version run run-file here history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table "
+RESERVED=" list ls new add rm remove show edit path guide help version run run-file here history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table save learn hosts host push pull ping dash dashboard chart charts sample alerts uptime backups last secret secrets note notes undo share export get plugins plugin colorlog logcolor colors run-file "
 
 # Resolve this script's real path (for cron lines, finding mcp/, and qc update)
 QC_SELF="$0"
@@ -42,7 +43,10 @@ die()  { printf '%sqc:%s %s\n' "$C_RED" "$C_R" "$*" >&2; exit 1; }
 note() { printf '%sqc:%s %s\n' "$C_CYN" "$C_R" "$*" >&2; }
 warn() { printf '%sqc:%s %s\n' "$C_YEL" "$C_R" "$*" >&2; }
 
-lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+lc() { case "$1" in *[[:upper:]]*) printf '%s' "$1" | tr '[:upper:]' '[:lower:]' ;; *) printf '%s' "$1" ;; esac; }
+lcv() {  # lcv "text" -> LC (lowercase, without a subshell when it's already lowercase)
+  case "$1" in *[[:upper:]]*) LC="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" ;; *) LC="$1" ;; esac
+}
 
 trim() {  # trim "text" -> TRIMMED
   local t="$1"
@@ -193,12 +197,25 @@ load_projects() {
   P_FILES=(); P_SLUGS=(); P_TITLES=(); P_TRUST=()
   local f slug
   if [ -d "$QC_PROJECTS" ]; then
-    for f in "$QC_PROJECTS"/*.qc; do
-      [ -f "$f" ] || continue
-      slug="${f##*/}"; slug="${slug%.qc}"
-      P_FILES+=("$f"); P_SLUGS+=("$slug"); P_TRUST+=(1)
-      P_TITLES+=("$(project_title "$f" "$slug")")
-    done
+    local -a FL=()
+    local t titles
+    for f in "$QC_PROJECTS"/*.qc; do [ -f "$f" ] && FL+=("$f"); done
+    if [ "${#FL[@]}" -gt 0 ]; then
+      # one awk reads every title (the first "title =" before the first [Label])
+      titles="$(LC_ALL=C awk -v TABC="$TAB" '
+        FNR == 1 { if (seen) print f TABC t; f = FILENAME; t = ""; done = 0; seen = 1 }
+        done { next }
+        { l = $0; sub(/\r$/, "", l); sub(/^[ \t]+/, "", l) }
+        l ~ /^\[/ { done = 1; next }
+        t == "" && tolower(l) ~ /^title[ \t]*=/ { sub(/^[^=]*=[ \t]*/, "", l); sub(/[ \t]+$/, "", l); t = l }
+        END { if (seen) print f TABC t }' "${FL[@]}")"
+      for f in "${FL[@]}"; do
+        slug="${f##*/}"; slug="${slug%.qc}"
+        t=""
+        case "$NL$titles" in *"$NL$f$TAB"*) t="${NL}$titles"; t="${t#*"$NL$f$TAB"}"; t="${t%%"$NL"*}" ;; esac
+        P_FILES+=("$f"); P_SLUGS+=("$slug"); P_TRUST+=(1); P_TITLES+=("${t:-$slug}")
+      done
+    fi
   fi
   # A .qc file in the current folder is listed last, as project "."
   if [ -f "./$QC_LOCAL_FILE" ]; then
@@ -233,7 +250,7 @@ load_project() {
   local o_desc="" o_bg=0 o_ask=0 o_dir="" o_rcon=0 o_notify=0 o_table="" o_then="" o_key="" o_timeout="" o_retry="" o_log=0 o_dash=0 o_watch=""
   PJ_FILE="$file"; PJ_TITLE=""; PJ_DIR=""; PJ_DESC=""; PJ_STAY=""; PJ_HOST=""; PJ_SSH=""; PJ_HOST_NAME=""
   PJ_STATUS=""; PJ_ENVFILE=""; PJ_ENV_K=(); PJ_ENV_V=(); PJ_WARN=()
-  PJ_HOSTS=""; PJ_SHELL=""; PJ_BACKUPS=""; PJ_BACKUP_DAYS=""; PJ_METRIC_K=(); PJ_METRIC_V=()
+  PJ_HOSTS=""; PJ_SHELL=""; PJ_BACKUPS=""; PJ_BACKUP_DAYS=""; PJ_METRIC_K=(); PJ_METRIC_V=(); PJ_FORMAT=1
   C_LABELS=(); C_RAW=(); C_CMDS=(); C_DESC=(); C_BG=(); C_ASK=(); C_DIR=(); C_SECT=(); C_RCON=(); C_NOTIFY=(); C_LINE=(); C_TABLE=()
   C_THEN=(); C_KEY=(); C_TIMEOUT=(); C_RETRY=(); C_LOG=(); C_DASH=(); C_WATCH=()
   while IFS= read -r raw || [ -n "$raw" ]; do
@@ -252,7 +269,7 @@ load_project() {
       [ -z "$line" ] && continue
       case "$line" in *=*) ;; *) PJ_WARN+=("line $lineno: '$line' isn't a 'key = value' setting"); continue ;; esac
       key="${line%%=*}"; val="${line#*=}"
-      trim "$key"; key="$(lc "$TRIMMED")"; trim "$val"; val="$TRIMMED"
+      trim "$key"; lcv "$TRIMMED"; key="$LC"; trim "$val"; val="$TRIMMED"
       case "$key" in
         title) PJ_TITLE="$val" ;;
         dir|directory|folder) PJ_DIR="$val" ;;
@@ -263,6 +280,7 @@ load_project() {
         status) PJ_STATUS="$val" ;;
         envfile|env_file) PJ_ENVFILE="$val" ;;
         hosts) PJ_HOSTS="$val" ;;
+        format|qc_format) if is_number "$val"; then PJ_FORMAT="$val"; else PJ_WARN+=("line $lineno: format must be a number"); fi ;;
         shell) PJ_SHELL="$val" ;;
         backups|backup) PJ_BACKUPS="$val" ;;
         backup_days|backup-days) is_number "$val" && PJ_BACKUP_DAYS="$val" || PJ_WARN+=("line $lineno: backup_days must be a number of days") ;;
@@ -282,7 +300,7 @@ load_project() {
         [ -z "$line" ] && continue
         case "$line" in
           @*)
-            key="$(lc "${line%%[[:space:]]*}")"; val="${line#"${line%%[[:space:]]*}"}"; trim "$val"; val="$TRIMMED"
+            lcv "${line%%[[:space:]]*}"; key="$LC"; val="${line#"${line%%[[:space:]]*}"}"; trim "$val"; val="$TRIMMED"
             case "$key" in
               @desc|@description|@note) o_desc="$val" ;;
               @background|@bg) o_bg=1 ;;
@@ -313,6 +331,7 @@ load_project() {
   fdir="${file%/*}"
   case "$PJ_HOST" in *[[:space:]]*) PJ_WARN+=("host '$PJ_HOST' has a space in it") ;; esac
   [ -n "$PJ_SHELL" ] && QC_RUN_SHELL="$PJ_SHELL"
+  if [ "$PJ_FORMAT" -gt "$QC_FORMAT" ]; then PJ_WARN+=("this file is for a newer qc (format $PJ_FORMAT). Update qc with: qc update"); fi
   # a name from the host list (qc hosts) becomes its address and ssh options
   if [ -n "$PJ_HOST" ]; then
     PJ_HOST_NAME="$PJ_HOST"
@@ -329,7 +348,8 @@ _flush_cmd() {  # uses load_project's locals
   done
   trim "$body"
   if [ -z "$TRIMMED" ] && [ -z "$o_then" ]; then PJ_WARN+=("line $hdr_line: [$label] has no command under it"); label=""; return; fi
-  C_RAW+=("$label"); C_LABELS+=("$(strip_bang "$label")"); C_CMDS+=("$body")
+  local sb="${label#!}"; trim "$sb"
+  C_RAW+=("$label"); C_LABELS+=("$TRIMMED"); C_CMDS+=("$body")
   C_DESC+=("$o_desc"); C_BG+=("$o_bg"); C_DIR+=("$o_dir"); C_SECT+=("$section")
   C_RCON+=("$o_rcon"); C_NOTIFY+=("$o_notify"); C_LINE+=("$hdr_line"); C_TABLE+=("$o_table")
   C_THEN+=("$o_then"); C_KEY+=("$o_key"); C_TIMEOUT+=("$o_timeout"); C_RETRY+=("$o_retry")
@@ -395,6 +415,8 @@ open_project_index() {
   if [ "${P_TRUST[$1]}" != 1 ]; then ensure_trusted "${P_FILES[$1]}" || exit 1; P_TRUST[$1]=1; fi
   load_project "${P_FILES[$1]}"
   [ -z "$PJ_TITLE" ] && PJ_TITLE="$PJ_SLUG"
+  [ "$PJ_FORMAT" -gt "$QC_FORMAT" ] && warn "'$PJ_SLUG' was written for a newer qc, so some of it may not work. Update with: qc update"
+  return 0
 }
 
 open_project_file() {  # open_project_file FILE (for history, favorites, schedules)
@@ -854,8 +876,11 @@ refresh_status() {  # refresh_status -> P_STATUS[] (up / down / "" for no check)
   P_STATUS=()
   for ((i = 0; i < n; i++)); do P_STATUS[$i]=""; done
   tmpd="$(mktemp -d "${TMPDIR:-/tmp}/qc.XXXXXX")" || return
+  local withstatus=""
+  [ "$n" -gt 0 ] && withstatus="$(grep -il '^[[:space:]]*status[[:space:]]*=' "${P_FILES[@]}" 2>/dev/null)"
   for ((i = 0; i < n; i++)); do
     [ "${P_TRUST[$i]}" = 1 ] || continue
+    case "$NL$withstatus$NL" in *"$NL${P_FILES[$i]}$NL"*) ;; *) continue ;; esac
     PJ_SLUG="${P_SLUGS[$i]}"; load_project "${P_FILES[$i]}"
     status_script || continue
     P_STATUS[$i]="?"
@@ -865,11 +890,11 @@ refresh_status() {  # refresh_status -> P_STATUS[] (up / down / "" for no check)
     ) &
     pids="$pids $!"
   done
-  while [ "$waited" -lt 40 ]; do
+  while [ "$waited" -lt 200 ]; do
     left=0
     for ((i = 0; i < n; i++)); do [ "${P_STATUS[$i]}" = "?" ] && [ ! -s "$tmpd/$i" ] && left=1; done
     [ "$left" = 0 ] && break
-    sleep 0.1; waited=$((waited + 1))
+    sleep 0.02; waited=$((waited + 1))
   done
   for ((i = 0; i < n; i++)); do
     [ "${P_STATUS[$i]}" = "?" ] || continue
@@ -1247,13 +1272,14 @@ interactive() {
     else MENU_SUB="${PJ_DESC:-${PJ_DIR_EXPANDED:-runs in the current folder}}"; fi
     MENU_ITEMS=("${C_LABELS[@]}"); MENU_SECT=("${C_SECT[@]}"); MENU_DESC=("${C_DESC[@]}")
     MENU_PREVIEW=(); MENU_MARK=(); MENU_MARKC=(); MENU_EXTRA_KEYS=""
+    FAVS=""; [ -f "$QC_STATE/favorites" ] && FAVS="$(cat "$QC_STATE/favorites")"
     for ((i = 0; i < ${#C_LABELS[@]}; i++)); do
       if [ -n "${C_KEY[$i]}" ]; then
         case "abejkqt" in *"${C_KEY[$i]}"*) ;; *) MENU_EXTRA_KEYS="$MENU_EXTRA_KEYS${C_KEY[$i]}"; MENU_ITEMS[$i]="${C_LABELS[$i]}  [${C_KEY[$i]}]" ;; esac
       fi
       if [ -z "${C_CMDS[$i]}" ]; then MENU_PREVIEW[$i]="then: ${C_THEN[$i]}"
       elif [ "${C_RCON[$i]}" = 1 ]; then MENU_PREVIEW[$i]="rcon> ${C_CMDS[$i]%%"$NL"*}"; else MENU_PREVIEW[$i]="${C_CMDS[$i]}"; fi
-      if is_fav "$PJ_FILE" "${C_LABELS[$i]}"; then MENU_MARK[$i]="★"; MENU_MARKC[$i]="$C_YEL"
+      if case "$NL$FAVS$NL" in *"$NL$PJ_FILE$TAB${C_LABELS[$i]}$NL"*) true ;; *) false ;; esac; then MENU_MARK[$i]="★"; MENU_MARKC[$i]="$C_YEL"
       elif [ "${C_BG[$i]}" = 1 ]; then MENU_MARK[$i]="&"; MENU_MARKC[$i]="$C_DIM"
       else MENU_MARK[$i]=" "; MENU_MARKC[$i]=""; fi
     done
@@ -2996,6 +3022,202 @@ cron_remove_tag() {
   return 0
 }
 
+# ---------------------------------------------------------------- qc save / qc learn
+# Shell history, read from the usual files (the shell hook in `qc completion`
+# passes the very last command in QC_LAST_CMD, because shells only write
+# history to the file when they exit).
+history_file_list() {
+  local f
+  for f in "${QC_HISTFILE:-}" "${HISTFILE:-}" "$HOME/.zsh_history" "$HOME/.bash_history" \
+           "${XDG_DATA_HOME:-$HOME/.local/share}/fish/fish_history"; do
+    [ -n "$f" ] && [ -f "$f" ] && printf '%s\n' "$f"
+  done | awk '!seen[$0]++'
+}
+
+history_commands() {  # every command from the history files, oldest first, one per line
+  local f
+  for f in $(history_file_list); do
+    case "$f" in
+      *fish_history) LC_ALL=C sed -n 's/^- cmd: //p' "$f" | sed 's/\\n/; /g' ;;
+      *) LC_ALL=C awk '
+          /^#[0-9]+$/ { next }                      # bash time stamps
+          { sub(/^: [0-9]+:[0-9]+;/, "") }          # zsh extended history
+          cont { line = line "; " $0 } !cont { line = $0 }
+          /\\$/ { sub(/\\$/, "", line); cont = 1; next }
+          { cont = 0; print line }' "$f" ;;
+    esac
+  done
+}
+
+skip_for_learning() {  # true for commands not worth saving, or that may hold a secret
+  local c="$1" w
+  trim "$c"; c="$TRIMMED"
+  [ "${#c}" -lt 8 ] && return 0
+  w="${c%%[[:space:]]*}"
+  case "$w" in
+    qc|cd|ls|ll|la|l|pwd|clear|cls|exit|history|man|which|type|echo|cat|less|more|head|tail|vi|vim|nano|code|open|z|j|fg|bg|jobs|top|htop|btop|kill|source|.|export|unset|alias|brew|apt|sudo\ apt) return 0 ;;
+  esac
+  case "$(lc "$c")" in
+    *password*|*passwd*|*token*|*secret*|*api_key*|*apikey*|*bearer*|*"-p "[a-z0-9]*|*authorization:*) return 0 ;;
+  esac
+  case "$c" in "git status"|"git diff"|"git log"|"git pull"|"git push"|"git add .") return 0 ;; esac
+  return 1
+}
+
+already_saved() {  # true if a trusted project already has this exact command
+  local c="$1" i j
+  for ((i = 0; i < ${#P_FILES[@]}; i++)); do
+    [ "${P_TRUST[$i]}" = 1 ] || continue
+    grep -qxF -- "$c" "${P_FILES[$i]}" 2>/dev/null && return 0
+  done
+  return 1
+}
+
+suggest_label() {  # suggest_label "command" -> LABEL (a short guess, like "Docker compose up")
+  local c="$1" w1 w2 w3
+  trim "$c"; c="$TRIMMED"; c="${c#sudo }"
+  set -f; set -- $c; set +f
+  w1="${1##*/}"; w2="$2"; w3="$3"
+  case "$w2" in -*|*/*|*=*|'') w2="" ;; esac
+  case "$w3" in -*|*/*|*=*|*'$'*|*'"'*|*"'"*) w3="" ;; esac
+  LABEL="$w1${w2:+ $w2}${w3:+ $w3}"
+  LABEL="$(printf '%s' "${LABEL:0:1}" | tr '[:lower:]' '[:upper:]')${LABEL:1}"
+}
+
+risky_command() {  # true for commands that stop, delete or overwrite things
+  case " $(lc "$1") " in
+    *" rm "*|*" rmdir "*|*" stop"*|*" kill"*|*" shutdown"*|*" reboot"*|*" poweroff"*|*" halt"*|\
+    *" drop "*|*" delete"*|*" destroy"*|*" down"*|*" prune"*|*" wipe"*|*" format"*|*" mkfs"*|\
+    *" dd "*|*" truncate"*|*" reset --hard"*|*" --force"*|*" -f "*) return 0 ;;
+  esac
+  return 1
+}
+
+choose_project() {  # choose_project "why" -> CP_SLUG (asks which project, or makes a new one)
+  local i
+  load_projects
+  if [ "${#P_SLUGS[@]}" -eq 0 ]; then
+    printf 'You have no projects yet. Short name for a new one (like myserver): ' >/dev/tty
+    IFS= read -r CP_SLUG </dev/tty; [ -n "$CP_SLUG" ] || die "nothing saved"
+    ( cmd_new "$CP_SLUG" "$CP_SLUG" "$PWD" ) >&2 || exit 1
+    return
+  fi
+  printf '%s %sSave to which project?%s\n' "$1" "$C_B" "$C_R" >/dev/tty
+  for ((i = 0; i < ${#P_SLUGS[@]}; i++)); do printf '  %2s. %s  %s(%s)%s\n' "$((i + 1))" "${P_TITLES[$i]}" "$C_DIM" "${P_SLUGS[$i]}" "$C_R" >/dev/tty; done
+  printf '   n. a new project, in this folder (%s)\n' "$PWD" >/dev/tty
+  printf 'Number, or n: ' >/dev/tty; IFS= read -r i </dev/tty
+  if [ "$i" = n ] || [ "$i" = N ]; then
+    slugify "${PWD##*/}"
+    printf 'Short name for the new project [%s]: ' "$SLUG" >/dev/tty; IFS= read -r CP_SLUG </dev/tty
+    CP_SLUG="${CP_SLUG:-$SLUG}"
+    ( cmd_new "$CP_SLUG" "${PWD##*/}" "$PWD" ) >&2 || exit 1
+    return
+  fi
+  is_number "$i" && [ "$i" -ge 1 ] && [ "$i" -le "${#P_SLUGS[@]}" ] || die "there is no project $i. Nothing saved."
+  CP_SLUG="${P_SLUGS[$((i - 1))]}"
+}
+
+save_one() {  # save_one project "command" ["label"] -> saves it, asking only what's needed
+  local proj="$1" c="$2" label="$3" ans tty=0
+  [ -t 0 ] && [ -t 1 ] && tty=1
+  suggest_label "$c"
+  if [ -z "$label" ]; then
+    if [ "$tty" = 1 ]; then
+      printf 'Label for it [%s]: ' "$LABEL" >/dev/tty; IFS= read -r label </dev/tty
+      label="${label:-$LABEL}"
+    else label="$LABEL"; fi
+  fi
+  if risky_command "$c" && [ "$ADD_ASK" != 1 ]; then
+    if [ "$tty" = 1 ]; then
+      printf 'It looks like it stops or deletes something. Ask before it runs? [Y/n] ' >/dev/tty; IFS= read -r ans </dev/tty
+      case "$ans" in n|N|no|NO) ;; *) ADD_ASK=1 ;; esac
+    else ADD_ASK=1; fi
+  fi
+  ( cmd_add "$proj" "$label" "$c" ) || return 1
+  ADD_ASK=0
+}
+
+cmd_save() {
+  local proj="" label="" c="" a
+  for a in "$@"; do
+    if [ -z "$proj" ]; then proj="$a"; elif [ -z "$label" ]; then label="$a"; fi
+  done
+  # what to save: the words after --, else the command the shell hook passed, else the history file
+  if [ "${#EXTRA_ARGS[@]}" -gt 0 ]; then c="${EXTRA_ARGS[*]}"
+  elif [ -n "${QC_LAST_CMD:-}" ]; then c="$QC_LAST_CMD"
+  else
+    c="$(history_commands | awk '$1 != "qc" && $0 !~ /^[[:space:]]*$/' | tail -n 1)"
+    [ -n "$c" ] && warn "read from your history file, which your shell may not have written yet. Turn on the shell hook (reinstall qc) so qc save always gets your last command."
+  fi
+  trim "$c"; c="$TRIMMED"
+  case "$c" in "qc "*|qc) c="" ;; esac
+  [ -n "$c" ] || die "qc couldn't find the command you just ran. Pass it like: qc save <project> \"Label\" -- <command>"
+  if [ -t 0 ] && [ -t 1 ]; then
+    printf '%sSave this command?%s\n  $ %s\n' "$C_B" "$C_R" "$c" >/dev/tty
+    if [ -z "$proj" ]; then choose_project ""; proj="$CP_SLUG"; fi
+  else
+    [ -n "$proj" ] || die "usage: qc save <project> [\"Label\"] [-- command]"
+  fi
+  save_one "$proj" "$c" "$label"
+}
+
+cmd_learn() {
+  local min=3 top=15 picks n i c proj t
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --min) shift; is_number "$1" && min="$1" ;;
+      --top) shift; is_number "$1" && top="$1" ;;
+      *) proj="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$(history_file_list)" ] || die "qc couldn't find a shell history file (looked for ~/.zsh_history, ~/.bash_history and fish's history)"
+  load_projects
+  L_CMDS=(); L_COUNT=()
+  while IFS="$TAB" read -r n c; do
+    [ -n "$c" ] || continue
+    skip_for_learning "$c" && continue
+    already_saved "$c" && continue
+    L_CMDS+=("$c"); L_COUNT+=("$n")
+    [ "${#L_CMDS[@]}" -ge "$top" ] && break
+  done <<EOF
+$(history_commands | awk '{ sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); if ($0 != "") n[$0]++ }
+  END { for (c in n) printf "%d\t%s\n", n[c], c }' | awk -F'\t' -v m="$min" '$1 >= m' | sort -t "$TAB" -k1,1nr -k2,2)
+EOF
+  if [ "${#L_CMDS[@]}" -eq 0 ]; then
+    if [ "$JSON_OUT" = 1 ]; then echo "[]"; else echo "Nothing new to learn: no command shows up $min or more times that isn't saved already."; fi
+    return 0
+  fi
+  if [ "$JSON_OUT" = 1 ]; then
+    printf '['
+    for ((i = 0; i < ${#L_CMDS[@]}; i++)); do
+      [ "$i" -gt 0 ] && printf ','
+      suggest_label "${L_CMDS[$i]}"
+      json_str "${L_CMDS[$i]}"; printf '{"times":%s,"command":%s' "${L_COUNT[$i]}" "$JSON"
+      json_str "$LABEL"; printf ',"label":%s}' "$JSON"
+    done
+    printf ']\n'; return 0
+  fi
+  {
+    printf 'nr\ttimes\tcommand\n'
+    for ((i = 0; i < ${#L_CMDS[@]}; i++)); do printf '%s\t%s\t%s\n' "$((i + 1))" "${L_COUNT[$i]}" "${L_CMDS[$i]}"; done
+  } | cmd_table --sep tab --title "Commands you type often that aren't saved yet"
+  if ! { [ -t 0 ] && [ -t 1 ]; }; then
+    echo "Save one with: qc add <project> \"Label\" \"command\"   (qc learn --json gives this list to programs)"
+    return 0
+  fi
+  printf '\nWhich ones should qc save? Numbers with spaces (like 1 3 4), a for all, or Enter for none: ' >/dev/tty
+  IFS= read -r picks </dev/tty
+  [ -n "$picks" ] || { echo "Nothing saved."; return 0; }
+  [ "$picks" = a ] && picks="$(seq 1 "${#L_CMDS[@]}" | tr '\n' ' ')"
+  if [ -z "$proj" ]; then choose_project ""; proj="$CP_SLUG"; fi
+  for t in $picks; do
+    is_number "$t" && [ "$t" -ge 1 ] && [ "$t" -le "${#L_CMDS[@]}" ] || { warn "skipped '$t' (not on the list)"; continue; }
+    printf '\n  $ %s\n' "${L_CMDS[$((t - 1))]}" >/dev/tty
+    save_one "$proj" "${L_CMDS[$((t - 1))]}"
+  done
+}
+
 # ---------------------------------------------------------------- subcommands
 valid_slug() {
   case "$1" in
@@ -3020,13 +3242,15 @@ cmd_new() {
     if [ -n "$dir" ]; then replace_all "$text" "%DIR%" "$dir"; text="$REPLACED"
     else text="$(printf '%s\n' "$text" | grep -v '^dir = %DIR%$')"; fi
     {
-      printf '%s\n' "$text" | sed -n '1,/^title = /p'
+      printf '%s\n' "$text" | sed -n '1,/^title = /p' | sed "s/^title = /format = $QC_FORMAT\\
+title = /"
       if [ -n "$OPT_HOST" ]; then echo "host = $OPT_HOST"; fi
       printf '%s\n' "$text" | sed '1,/^title = /d'
     } > "$f" || die "can't write $f"
   else
     {
       echo "# qc project file. Format: run 'qc guide'."
+      echo "format = $QC_FORMAT"
       echo "title = ${title:-$slug}"
       if [ -n "$dir" ]; then echo "dir = $dir"; fi
       if [ -n "$OPT_HOST" ]; then echo "host = $OPT_HOST"; fi
@@ -3131,10 +3355,11 @@ cmd_rm() {
 }
 
 json_bool() { if [ "$1" = 1 ]; then printf true; else printf false; fi; }
+jb() { if [ "$1" = 1 ]; then JB=true; else JB=false; fi; }   # jb 0/1 -> JB, with no subshell
 
-json_project() {  # the loaded project as JSON -> stdout
+json_project() {  # the loaded project as JSON -> stdout ($1 goes right after the opening {)
   local i j
-  json_str "$PJ_SLUG"; printf '{"name":%s' "$JSON"
+  json_str "$PJ_SLUG"; printf '{%s"name":%s' "${1:-}" "$JSON"
   json_str "$PJ_TITLE"; printf ',"title":%s' "$JSON"
   json_str "${PJ_DIR_EXPANDED:-$PJ_DIR}"; printf ',"dir":%s' "$JSON"
   json_str "$PJ_HOST"; printf ',"host":%s' "$JSON"
@@ -3150,7 +3375,9 @@ json_project() {  # the loaded project as JSON -> stdout
     json_str "${C_CMDS[$i]}"; printf ',"command":%s' "$JSON"
     json_str "${C_DESC[$i]}"; printf ',"description":%s' "$JSON"
     json_str "${C_SECT[$i]}"; printf ',"section":%s' "$JSON"
-    printf ',"asks_first":%s,"background":%s,"rcon":%s,"table":%s' "$(json_bool "${C_ASK[$i]}")" "$(json_bool "${C_BG[$i]}")" "$(json_bool "${C_RCON[$i]}")" "$( [ -n "${C_TABLE[$i]}" ] && printf true || printf false)"
+    jb "${C_ASK[$i]}"; local ja="$JB"; jb "${C_BG[$i]}"; local jbg="$JB"; jb "${C_RCON[$i]}"; local jr="$JB"
+    if [ -n "${C_TABLE[$i]}" ]; then JB=true; else JB=false; fi
+    printf ',"asks_first":%s,"background":%s,"rcon":%s,"table":%s' "$ja" "$jbg" "$jr" "$JB"
     json_str "${C_KEY[$i]}"; printf ',"key":%s' "$JSON"
     json_str "${C_THEN[$i]}"; printf ',"then":%s' "$JSON"
     placeholders_in "${C_CMDS[$i]}"; printf ',"values":['
@@ -3201,7 +3428,7 @@ cmd_list() {
       [ "$i" -gt 0 ] && printf ','
       if [ "${P_TRUST[$i]}" = 1 ]; then
         PJ_SLUG="${P_SLUGS[$i]}"; load_project "${P_FILES[$i]}"; [ -z "$PJ_TITLE" ] && PJ_TITLE="$PJ_SLUG"
-        printf '{"number":%s,"trusted":true,' "$((i + 1))"; json_project | sed 's/^{//'
+        json_project "\"number\":$((i + 1)),\"trusted\":true,"
       else
         json_str "${P_SLUGS[$i]}"; printf '{"number":%s,"trusted":false,"name":%s' "$((i + 1))" "$JSON"
         json_str "${P_FILES[$i]}"; printf ',"file":%s,"commands":[]}' "$JSON"
@@ -3450,7 +3677,7 @@ cmd_completion() {
 _qc() {
   local cur="${COMP_WORDS[COMP_CWORD]}" words=() w i
   for ((i = 1; i < COMP_CWORD; i++)); do w="${COMP_WORDS[$i]}"; case "$w" in -*) ;; *) words+=("$w") ;; esac; done
-  local subs="list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table hosts push pull ping dash chart sample alerts uptime backups last secret note undo share get plugins colorlog help"
+  local subs="list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table save learn hosts push pull ping dash chart sample alerts uptime backups last secret note undo share get plugins colorlog help"
   case "${#words[@]}" in
     0) COMPREPLY=( $(compgen -W "$(qc __complete projects 2>/dev/null) $subs" -- "$cur") ) ;;
     1) case "${words[0]}" in
@@ -3466,6 +3693,12 @@ _qc() {
   esac
 }
 complete -F _qc qc
+# qc save: hand qc the command you just ran (bash writes history to its file only on exit)
+qc() {
+  if [ "$1" = save ] && [ -z "${QC_LAST_CMD:-}" ]; then
+    QC_LAST_CMD="$(HISTTIMEFORMAT= builtin fc -ln -2 -2 2>/dev/null)" command qc "$@"
+  else command qc "$@"; fi
+}
 EOF
     ;;
     zsh) cat <<'EOF'
@@ -3475,7 +3708,7 @@ _qc() {
   local -a args projs cmds subs
   local w
   for w in ${words[2,CURRENT-1]}; do [[ $w == -* ]] || args+=("$w"); done
-  subs=(list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table hosts push pull ping dash chart sample alerts uptime backups last secret note undo share get plugins colorlog help)
+  subs=(list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table save learn hosts push pull ping dash chart sample alerts uptime backups last secret note undo share get plugins colorlog help)
   if (( ${#args} == 0 )); then
     projs=("${(@f)$(qc __complete projects-described 2>/dev/null)}")
     _describe 'project' projs; compadd -a subs
@@ -3497,6 +3730,12 @@ _qc() {
   fi
 }
 compdef _qc qc
+# qc save: hand qc the command you just ran (zsh writes history to its file only on exit)
+qc() {
+  if [[ $1 == save && -z ${QC_LAST_CMD:-} ]]; then
+    QC_LAST_CMD="$(fc -ln -2 -2 2>/dev/null)" command qc "$@"
+  else command qc "$@"; fi
+}
 EOF
     ;;
     fish) cat <<'EOF'
@@ -3507,11 +3746,19 @@ function __qc_args
 end
 complete -c qc -f
 complete -c qc -n 'test (count (__qc_args)) -eq 0' -a '(qc __complete projects-fish)'
-complete -c qc -n 'test (count (__qc_args)) -eq 0' -a 'list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table hosts push pull ping dash chart sample alerts uptime backups last secret note undo share get plugins colorlog help'
+complete -c qc -n 'test (count (__qc_args)) -eq 0' -a 'list new add rm show edit path guide history again recent fav status check trust import templates completion doctor update schedule unschedule sync log mcp rcon table save learn hosts push pull ping dash chart sample alerts uptime backups last secret note undo share get plugins colorlog help'
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and contains -- (__qc_args)[1] list ls show rm fav edit path status rcon schedule add note share last dash chart backups undo sample' -a '(qc __complete projects-fish)'
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and contains -- (__qc_args)[1] push pull ping' -a '(qc __complete projects-fish) (qc __complete hosts)'
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and not contains -- (__qc_args)[1] list ls show rm fav edit path status rcon schedule add new import templates again recent check log history doctor update sync mcp trust help guide unschedule completion' -a '(qc __complete commands-fish (__qc_args)[1])'
 complete -c qc -n 'test (count (__qc_args)) -eq 2; and contains -- (__qc_args)[1] show rm fav schedule' -a '(qc __complete commands-fish (__qc_args)[2])'
+# qc save: hand qc the command you just ran
+function qc --wraps qc
+    if test "$argv[1]" = save; and not set -q QC_LAST_CMD
+        QC_LAST_CMD="$history[1]" command qc $argv
+    else
+        command qc $argv
+    end
+end
 EOF
     ;;
     *) die "usage: qc completion bash|zsh|fish" ;;
@@ -3713,6 +3960,8 @@ ${C_B}qc${C_R} - quick commands (version $QC_VERSION)
   qc show <project> <n>      print a command without running it
 
   Adding
+  qc save [project] ["Label"]   save the command you just ran (asks only for a label)
+  qc learn [--min 3]         find commands you type often and offer to save them
   qc new <name> ["Title"] [folder] [--template T] [--host user@pc]
   qc add <project> "Label" "command"   (- reads the command from stdin)
          options: --ask --background --rcon --table --log --dash --desc "..."
@@ -3854,6 +4103,11 @@ case "$1" in
   get) shift; cmd_get "$@" ;;
   plugins|plugin) shift; cmd_plugins "$@" ;;
   colorlog|logcolor|colors) cmd_colorlog ;;
+  save)
+    shift
+    if [ "$DD_AT" -ge 1 ]; then EXTRA_ARGS=("${@:$DD_AT}"); set -- "${@:1:$((DD_AT - 1))}"; fi
+    cmd_save "$@" ;;
+  learn) shift; cmd_learn "$@" ;;
   schedule) shift; cmd_schedule "$@" ;;
   unschedule) cmd_unschedule "$2" ;;
   sync) shift; cmd_sync "$@" ;;

@@ -593,6 +593,47 @@ $(sed -n '/^changes_since()/,/^}/p' "$QC")
 X
 printf '## 1.3.0\nnew\n## 1.2.0\ntables\n## 1.1.0\nold\n' | changes_since 1.1.0"
 
+# ---------------------------------------------------------------- 1.4: qc save, qc learn, format
+QC_LAST_CMD="docker compose up -d" q save srv "Compose up" >/dev/null 2>&1
+t "qc save saves the command the shell hook passes" "docker compose up -d" q show srv "compose up"
+QC_LAST_CMD="docker compose down" q save srv >/dev/null 2>&1
+has "qc save suggests a label" "Docker compose down" q list srv
+has "qc save makes risky commands ask first" "Docker compose down  (asks first)" q list srv
+q save srv "Tail nginx" -- tail -n 50 /var/log/nginx/error.log >/dev/null 2>&1
+t "qc save -- takes the command after --" "tail -n 50 /var/log/nginx/error.log" q show srv "tail nginx"
+t "qc save without a project and no terminal explains itself" "1" sh -c "QC_LAST_CMD='echo hi' $B '$QC' save >/dev/null 2>&1; echo \$?"
+t "qc save refuses to save a qc command" "1" sh -c "QC_LAST_CMD='qc srv 1' $B '$QC' save srv >/dev/null 2>&1; echo \$?"
+cat > "$T/zhist" <<'H'
+: 1700000000:0;ssh demir@mcclaude 'systemctl status pelican'
+: 1700000001:0;ls
+: 1700000002:0;ssh demir@mcclaude 'systemctl status pelican'
+: 1700000003:0;curl -H "Authorization: Bearer abc123" https://x
+: 1700000004:0;ssh demir@mcclaude 'systemctl status pelican'
+: 1700000005:0;docker compose logs -f --tail=100 web
+: 1700000006:0;docker compose logs -f --tail=100 web
+: 1700000007:0;curl -H "Authorization: Bearer abc123" https://x
+: 1700000008:0;docker compose logs -f --tail=100 web
+: 1700000009:0;curl -H "Authorization: Bearer abc123" https://x
+: 1700000010:0;ls
+: 1700000011:0;ls
+: 1700000012:0;docker compose up -d
+: 1700000013:0;docker compose up -d
+: 1700000014:0;docker compose up -d
+H
+t "qc learn finds commands typed often, most first" "ssh demir@mcclaude 'systemctl status pelican'|3
+docker compose logs -f --tail=100 web|3" sh -c "QC_HISTFILE='$T/zhist' HISTFILE=/dev/null HOME='$T/nohome' $B '$QC' learn --json | python3 -c 'import json,sys; [print(x[\"command\"]+\"|\"+str(x[\"times\"])) for x in json.load(sys.stdin)]' | sort -r"
+has "qc learn skips what's saved, short commands and secrets" "ssh demir" sh -c "QC_HISTFILE='$T/zhist' HISTFILE=/dev/null HOME='$T/nohome' $B '$QC' learn | grep -v -e Bearer -e 'compose up' -e '│ ls'"
+t "qc learn never lists a command with a token" "0" sh -c "QC_HISTFILE='$T/zhist' HISTFILE=/dev/null HOME='$T/nohome' $B '$QC' learn | grep -c Bearer"
+printf 'ssh pc uptime -p\n#1700000000\nssh pc uptime -p\nssh pc uptime -p\n' > "$T/bhist"
+has "qc learn reads bash history too" "ssh pc uptime -p" sh -c "QC_HISTFILE='$T/bhist' HISTFILE=/dev/null HOME='$T/nohome' $B '$QC' learn"
+printf -- '- cmd: ssh pc df -h\n  when: 1\n- cmd: ssh pc df -h\n  when: 2\n- cmd: ssh pc df -h\n  when: 3\n' > "$T/fhist"
+has "qc learn reads fish history too" "ssh pc df -h" sh -c "QC_HISTFILE='$T/fhist' HISTFILE=/dev/null HOME='$T/nohome' $B '$QC' learn"
+t "new project files get a format number" "format = 1" sh -c "grep '^format' '$QC_HOME/projects/mc.qc'"
+printf 'format = 9\ntitle = Future\n[X]\necho x\n' > "$QC_HOME/projects/future.qc"
+has "a file for a newer qc is flagged" "for a newer qc" q future 1
+rm -f "$QC_HOME/projects/future.qc"
+t "the shell hooks parse" "0" sh -c "$B '$QC' completion bash | bash -n && echo 0"
+
 # ---------------------------------------------------------------- MCP server (20)
 if command -v python3 >/dev/null 2>&1; then
   mcp_out="$(printf '%s\n' \
