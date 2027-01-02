@@ -34,7 +34,8 @@ foreach ($w in $Rest) {
   }
 }
 
-function Die([string]$msg) { Write-Host "qc: $msg" -ForegroundColor Red; exit 1 }
+function Die([string]$msg) { [Console]::Error.WriteLine("qc: $msg"); exit 1 }
+function Say([string]$msg) { [Console]::Error.WriteLine($msg) }   # messages go to stderr, command output to stdout
 
 function Get-Projects {
   $list = @()
@@ -173,9 +174,9 @@ function Fill-Values([string]$text, $values) {
 function Invoke-QcCommand($p, $c, $values) {
   $body = Fill-Values (($c.Body -join "`n")) $values
   if ($c.Ask -and -not $Yes -and -not $DryRun) {
-    if ([Console]::IsInputRedirected) { Write-Host "qc: `"$($c.Label)`" is marked to be confirmed. Run again with -y to confirm."; exit 1 }
+    if ([Console]::IsInputRedirected) { Say "qc: `"$($c.Label)`" is marked to be confirmed. Run again with -y to confirm."; exit 1 }
     $ans = Read-Host "$($c.Label) asks to be confirmed. Run it? [y/N]"
-    if ($ans -notmatch '^(y|yes)$') { Write-Host 'Cancelled.'; exit 1 }
+    if ($ans -notmatch '^(y|yes)$') { Say 'Cancelled.'; exit 1 }
   }
   $dir = Expand-Dir $p.Dir
   if ($c.Dir) { $dir = if ([IO.Path]::IsPathRooted((Expand-Dir $c.Dir))) { Expand-Dir $c.Dir } else { Join-Path $dir $c.Dir } }
@@ -188,8 +189,8 @@ function Invoke-QcCommand($p, $c, $values) {
     exit 0
   }
   if ($dir -and -not (Test-Path $dir)) { Die "folder not found: $dir" }
-  Write-Host "> $($c.Label) ($($p.Title))" -ForegroundColor Green
-  $body -split "`n" | ForEach-Object { Write-Host "  `$ $_" -ForegroundColor DarkGray }
+  Say "> $($c.Label) ($($p.Title))"
+  $body -split "`n" | ForEach-Object { Say "  `$ $_" }
   foreach ($k in $p.Env.Keys) { Set-Item -Path "env:$k" -Value $p.Env[$k] }
   $env:QC_PROJECT = $p.Slug
   $here = Get-Location
@@ -207,7 +208,7 @@ function Invoke-QcCommand($p, $c, $values) {
       }
     }
   } finally { Set-Location $here }
-  if ($rc -ne 0) { Write-Host "x exited with code $rc" -ForegroundColor Red }
+  if ($rc -ne 0) { Say "x exited with code $rc" }
   exit $rc
 }
 
@@ -308,7 +309,7 @@ function New-QcProject([string]$slug, [string]$title, [string]$dir) {
   $lines = @("# qc project file. Format: run 'qc guide'.", "title = $(if ($title) { $title } else { $slug })")
   if ($dir) { $lines += "dir = $dir" }
   Set-Content -LiteralPath $f -Value $lines -Encoding UTF8
-  Write-Host "qc: made project '$slug' at $f"
+  Say "qc: made project '$slug' at $f"
 }
 
 function Add-QcCommand([string]$proj, [string]$label, [string]$cmd) {
@@ -319,7 +320,7 @@ function Add-QcCommand([string]$proj, [string]$label, [string]$cmd) {
   if ($Ask -and -not $label.StartsWith('!')) { $label = "!$label" }
   $who = if ($env:QC_BY) { $env:QC_BY } else { $env:USERNAME }
   Add-Content -LiteralPath $p.File -Value @('', "# added by $who on $(Get-Date -Format 'yyyy-MM-dd')", "[$label]", $cmd) -Encoding UTF8
-  Write-Host "qc: added `"$($label.TrimStart('!'))`" to '$($p.Slug)' as number $($p.Commands.Count + 1)"
+  Say "qc: added `"$($label.TrimStart('!'))`" to '$($p.Slug)' as number $($p.Commands.Count + 1)"
 }
 
 $first = if ($Words.Count -gt 0) { $Words[0] } else { '' }

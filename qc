@@ -2409,7 +2409,7 @@ $out
 EOF
   [ "${#L[@]}" -gt 0 ] || die "'$name' picks from \"$pcmd\", which printed nothing"
   # a first line in CAPITALS (like "VMID NAME STATUS") is a header, not a choice
-  case "${L[0]%%[[:space:]]*}" in *[a-z0-9]*) ;; *) hdr="${L[0]}"; L=("${L[@]:1}") ;; esac
+  case "${L[0]%%[[:space:]]*}" in *[[:lower:][:digit:]]*) ;; *) hdr="${L[0]}"; L=("${L[@]:1}") ;; esac
   [ "${#L[@]}" -gt 0 ] || die "'$name' has nothing to pick from"
   if [ -t 0 ] && [ -t 1 ]; then
     MENU_TITLE="Pick $name"; MENU_SUB="${hdr:-from: $pcmd}"; MENU_ITEMS=("${L[@]}")
