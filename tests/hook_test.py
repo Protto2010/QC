@@ -12,6 +12,10 @@ subprocess.run(["bash", os.path.join(repo, "install.sh")], env=env, check=True, 
 # the installer writes to ~/.bash_profile on a Mac (Terminal opens login shells) and ~/.bashrc elsewhere
 bashrc = os.path.join(home, ".bash_profile" if sys.platform == "darwin" else ".bashrc")
 args = [shell, "--rcfile", bashrc, "-i"] if shell == "bash" else [shell, "-i"]
+if shell == "zsh":
+    # Ubuntu's /etc/zsh/zshrc runs its own compinit, which stops to ask on CI machines; qc's own uses -i
+    with open(os.path.join(home, ".zshenv"), "w") as f:
+        f.write("skip_global_compinit=1\n")
 pid, fd = pty.fork()
 if pid == 0:
     os.execvpe(shell, args, dict(env, PS1="$ ", PROMPT="$ "))
