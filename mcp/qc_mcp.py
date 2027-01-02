@@ -154,9 +154,12 @@ def send(msg):
 def main():
     global CLIENT
     for line in sys.stdin:
-        line = line.strip()
+        # a byte-order mark or stray bytes before the first { (Windows PowerShell adds them) are skipped
+        line = line.strip().lstrip("\ufeff\u00ef\u00bb\u00bf\ufffd")
         if not line:
             continue
+        if not line.startswith("{") and "{" in line:
+            line = line[line.index("{"):]
         try:
             req = json.loads(line)
         except ValueError:
