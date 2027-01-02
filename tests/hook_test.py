@@ -27,14 +27,17 @@ def pump(t):
         r, _, _ = select.select([fd], [], [], 0.05)
         if r:
             try:
-                out += os.read(fd, 65536)
+                chunk = os.read(fd, 65536)
             except OSError:
                 return
+            out += chunk
+            if b"\x1b[0c" in chunk or b"\x1b[c" in chunk:   # fish 4 asks what the terminal is and waits
+                os.write(fd, b"\x1b[?62;22c")
 pump(2.0)
 for k in ["echo hello-from-%s-hook\n" % shell, "qc save\n", "1\n", "Hook test\n", "exit\n"]:
     os.write(fd, k.encode()); pump(1.5)
 listing = subprocess.run([os.path.join(home, ".local/bin/qc"), "list", "example"], env=env, capture_output=True, text=True).stdout
-ok = "Hook test" in listing and ("echo hello-from-%s-hook" % shell) in listing
+ok = "Hook test" in listing and ("echo hello-from-%s-hook" % shell) in listing and b"read from your history file" not in out
 print(out.decode("utf-8", "replace")[-1200:])
 print("PASS" if ok else "FAIL", "qc save in a real %s saves the command just run" % shell)
 shutil.rmtree(home, ignore_errors=True)

@@ -16,7 +16,7 @@ for a in "$@"; do
   case "$a" in
     --no-path) EDIT_RC=0 ;;
     --uninstall)
-      rm -f "$BIN/qc" "$FISH_DIR/completions/qc.fish"
+      rm -f "$BIN/qc" "$FISH_DIR/completions/qc.fish" "$FISH_DIR/functions/qc.fish"
       rm -rf "$QC_HOME/mcp" "$QC_HOME/completion.bash" "$QC_HOME/completion.zsh"
       echo "Removed $BIN/qc. Your projects are still in $QC_HOME (delete that folder to remove them too)."
       echo "Lines marked '$MARK' in your shell startup files can be deleted by hand."
@@ -42,8 +42,9 @@ fi
 "$BIN/qc" completion bash > "$QC_HOME/completion.bash"
 "$BIN/qc" completion zsh > "$QC_HOME/completion.zsh"
 if [ "${SHELL##*/}" = fish ] || command -v fish >/dev/null 2>&1 || [ -d "$FISH_DIR" ]; then
-  mkdir -p "$FISH_DIR/completions"
+  mkdir -p "$FISH_DIR/completions" "$FISH_DIR/functions"
   "$BIN/qc" completion fish > "$FISH_DIR/completions/qc.fish"
+  "$BIN/qc" completion fish-function > "$FISH_DIR/functions/qc.fish"
 fi
 
 add_line() {  # add_line FILE LINE (once)

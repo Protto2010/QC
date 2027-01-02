@@ -10,7 +10,7 @@
 - A full guide on the website.
 - First run with no projects now offers three ways to start: learn from your history, a project for this folder, or a template.
 - New tests: qc save in a real bash and zsh, and a speed check that fails if qc gets slow.
-- qc save in zsh (the Mac default) now finds the command you just ran.
+- qc save in zsh (the Mac default) and fish now finds the command you just ran (fish gets functions/qc.fish).
 - zsh completion no longer stops to warn about folder permissions (compinit -i).
 
 

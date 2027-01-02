@@ -3767,7 +3767,10 @@ complete -c qc -n 'test (count (__qc_args)) -eq 1; and contains -- (__qc_args)[1
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and contains -- (__qc_args)[1] push pull ping' -a '(qc __complete projects-fish) (qc __complete hosts)'
 complete -c qc -n 'test (count (__qc_args)) -eq 1; and not contains -- (__qc_args)[1] list ls show rm fav edit path status rcon schedule add new import templates again recent check log history doctor update sync mcp trust help guide unschedule completion' -a '(qc __complete commands-fish (__qc_args)[1])'
 complete -c qc -n 'test (count (__qc_args)) -eq 2; and contains -- (__qc_args)[1] show rm fav schedule' -a '(qc __complete commands-fish (__qc_args)[2])'
-# qc save: hand qc the command you just ran
+EOF
+    ;;
+    fish-function) cat <<'EOF'
+# qc save: hand qc the command you just ran (fish loads this from functions/qc.fish)
 function qc --wraps qc
     if test "$argv[1]" = save; and not set -q QC_LAST_CMD
         QC_LAST_CMD="$history[1]" command qc $argv
@@ -3777,7 +3780,7 @@ function qc --wraps qc
 end
 EOF
     ;;
-    *) die "usage: qc completion bash|zsh|fish" ;;
+    *) die "usage: qc completion bash|zsh|fish|fish-function" ;;
   esac
 }
 
