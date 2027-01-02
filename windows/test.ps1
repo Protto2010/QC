@@ -35,6 +35,10 @@ function T([string]$name, [scriptblock]$check) {
 function S([string]$name, [string]$why) { $script:skip++; Write-Host "SKIP $name ($why)" }
 function Run { $script:Last = Q @args; return $script:Last }
 function Has([string]$s, [string]$want) { return $s.Contains($want) }
+function ReadShared([string]$f) {   # read a file another program still has open
+  if (-not (Test-Path -LiteralPath $f)) { return '' }
+  $fs = [IO.File]::Open($f, 'Open', 'Read', 'ReadWrite'); try { return (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Close() }
+}
 function PF([string]$slug) { return (Join-Path (Join-Path $env:QC_HOME 'projects') "$slug.qc") }
 function Put([string]$slug, [string]$text) { $d = Split-Path -Parent (PF $slug); if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }; [IO.File]::WriteAllText((PF $slug), $text.Replace("`r", '')) }
 $V = [string][char]0x2502   # the table's | line
@@ -245,8 +249,8 @@ if ($python) {
 T 'a background command starts and writes a log' {
   $o = Run srv 'in background'
   $log = Join-Path (Join-Path $env:QC_STATE 'logs') 'qc-srv-in-background.log'
-  for ($k = 0; $k -lt 150 -and -not ((Test-Path $log) -and ([IO.File]::ReadAllText($log) -match 'bg-output')); $k++) { Start-Sleep -Milliseconds 100 }
-  (Has $o 'started') -and ([IO.File]::ReadAllText($log) -match 'bg-output')
+  for ($k = 0; $k -lt 150 -and -not ((ReadShared $log) -match 'bg-output'); $k++) { Start-Sleep -Milliseconds 100 }
+  (Has $o 'started') -and ((ReadShared $log) -match 'bg-output')
 }
 $bash = Get-Command bash -ErrorAction SilentlyContinue
 if ($isWin -and (Test-Path "$env:ProgramFiles\Git\bin\bash.exe")) { $bash = $true }
@@ -265,7 +269,8 @@ if ($isWin) {
 if ($isWin -and (Get-Command schtasks.exe -ErrorAction SilentlyContinue)) {
   T 'schedule adds a task' { [void](Run schedule srv where 'daily 04:00'); $Rc -eq 0 -and (Has (Run schedule list) 'srv > Where') }
   T 'the task is in Task Scheduler' { & schtasks.exe /Query /TN '\qc\srv-where' *> $null; $LASTEXITCODE -eq 0 }
-  T 'cron times turn into Task Scheduler times' { [void](Run schedule srv greet '*/15 * * * *'); $Rc -eq 0 }
+  T 'cron times turn into Task Scheduler times' { [void](Run schedule srv fail '*/15 * * * *'); $Rc -eq 0 }
+  T 'a command that needs a value is refused for a schedule' { [void](Run schedule srv greet 'daily 05:00'); $Rc -ne 0 -and (Has $Err 'needs a default') }
   T 'a time Windows cannot follow is a clear error' { [void](Run schedule srv where '0 4 1 6 *'); $Rc -ne 0 }
   T 'unschedule removes them' { [void](Run unschedule 1); [void](Run unschedule 1); (Run schedule list) -match 'Nothing scheduled' }
 } else { S 'schedules' 'needs Windows' }

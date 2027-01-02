@@ -1053,7 +1053,7 @@ function Run-Once($p, $c, [string]$body, [string]$dir, $vals, $secrets, $extra, 
   $table = ($null -ne $c.Table) -or $OptTable
   if ($table -or $c.Log) {
     $rc = Invoke-Built $r $rec $tmo $true
-    $text = if (Test-Path -LiteralPath $rec) { [IO.File]::ReadAllText($rec) } else { '' }
+    $text = if (Test-Path -LiteralPath $rec) { [IO.File]::ReadAllText($rec) -replace "`r`n", "`n" } else { '' }
     if ($table) {
       $topts = if ($c.Table -and $c.Table.Trim()) { @(Split-TableOpts $c.Table) } else { @() }
       $save = $script:Json; $script:Json = $false
@@ -1081,7 +1081,7 @@ function Run-Watch($p, $c, [string]$body, [string]$dir, $vals, $secrets, $extra,
       $r = Build-Run $p $body $dir $c.Rcon $vals $secrets $extra
       if ($r.Kind -eq 'ssh') { $r.Args = @(Split-Words $p.Ssh) + @('-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', $p.Host, $r.Args[-1]) }
       [void](Invoke-Built $r $tmp 0 $true)
-      $text = if (Test-Path -LiteralPath $tmp) { [IO.File]::ReadAllText($tmp) } else { '' }
+      $text = if (Test-Path -LiteralPath $tmp) { [IO.File]::ReadAllText($tmp) -replace "`r`n", "`n" } else { '' }
       $outText = $text
       if (($null -ne $c.Table) -or $OptTable) {
         $topts = if ($c.Table -and $c.Table.Trim()) { @(Split-TableOpts $c.Table) } else { @() }
@@ -1180,7 +1180,7 @@ function Run-Multi($p, $c, [string]$body, [string]$dir, $vals, $secrets, $extra,
     $rows = New-Object Collections.Generic.List[string]; $first = $true
     for ($k = 0; $k -lt $names.Count; $k++) {
       $rc = [int](Get-Content -LiteralPath "$($files[$k]).rc" -ErrorAction SilentlyContinue | Select-Object -First 1); if ($rc -ne 0) { $rcAll = $rc }
-      $text = [IO.File]::ReadAllText($files[$k])
+      $text = [IO.File]::ReadAllText($files[$k]) -replace "`r`n", "`n"
       if (-not $text.Trim()) { continue }
       $tsv = Show-Table -Text $text -Opts @('--out', 'tsv') -AsString
       $tl = @($tsv -split "`n" | Where-Object { $_ })
@@ -1579,7 +1579,7 @@ function Show-Table {
 }
 
 function ColorLog-Text([string]$text) {
-  foreach ($l in ($text -split "`n")) {
+  foreach ($l in (($text -replace "`r`n", "`n").TrimEnd("`n") -split "`n")) {
     if ($l -eq '' ) { Out-Line ''; continue }
     if (-not $UseColor) { Out-Line $l; continue }
     $x = $l.ToLowerInvariant()
