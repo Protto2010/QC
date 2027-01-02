@@ -6,10 +6,12 @@ import os, pty, select, shutil, subprocess, sys, tempfile, time
 
 repo = os.path.abspath(sys.argv[1]); shell = sys.argv[2]
 home = tempfile.mkdtemp(prefix="qc-hook.")
-env = dict(PATH=os.environ["PATH"], HOME=home, ZDOTDIR=home, SHELL="/bin/" + shell, TERM="xterm",
+env = dict(PATH=os.environ["PATH"], HOME=home, ZDOTDIR=home, SHELL="/bin/" + shell, TERM="xterm", BASH_SILENCE_DEPRECATION_WARNING="1",
            QC_NO_UPDATE_CHECK="1", LANG="en_US.UTF-8", USER="test")
 subprocess.run(["bash", os.path.join(repo, "install.sh")], env=env, check=True, stdout=subprocess.DEVNULL)
-args = [shell, "-i"] if shell == "zsh" else [shell, "--rcfile", os.path.join(home, ".bashrc"), "-i"]
+# the installer writes to ~/.bash_profile on a Mac (Terminal opens login shells) and ~/.bashrc elsewhere
+bashrc = os.path.join(home, ".bash_profile" if sys.platform == "darwin" else ".bashrc")
+args = [shell, "-i"] if shell == "zsh" else [shell, "--rcfile", bashrc, "-i"]
 pid, fd = pty.fork()
 if pid == 0:
     os.execvpe(shell, args, dict(env, PS1="$ ", PROMPT="$ "))
