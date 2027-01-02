@@ -894,7 +894,8 @@ refresh_status() {  # refresh_status -> P_STATUS[] (up / down / "" for no check)
     ) &
     pids="$pids $!"
   done
-  while [ "$waited" -lt 200 ]; do
+  local deadline=$((SECONDS + 4))   # a check that hangs counts as down after about 4 seconds
+  while [ "$SECONDS" -lt "$deadline" ]; do
     left=0
     for ((i = 0; i < n; i++)); do [ "${P_STATUS[$i]}" = "?" ] && [ ! -s "$tmpd/$i" ] && left=1; done
     [ "$left" = 0 ] && break
